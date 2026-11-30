@@ -341,6 +341,45 @@ function findNextRace(races) {
         .sort((a, b) => raceStart(a.date) - raceStart(b.date))[0] || null;
 }
 
+/**
+ * Most recent first.
+ *
+ * The file used to hold three different ideas of "most recent": the race
+ * strip took the last element of the calendar array, the results page
+ * reversed that array, and the championship table sorted by round number.
+ * They agree only while every round is appended in order and every one of
+ * them has been run — and the moment a result is saved for a round that
+ * sits earlier in the array, the first two point at the wrong race while
+ * the third is right.
+ *
+ * Round wins, because it is the league's own ordering, it is what the
+ * championship already trusts, and it is the number people say out loud.
+ * The date breaks ties for leagues that leave rounds blank, and the array
+ * order breaks whatever is left, since sort is stable.
+ */
+function byRecency(a, b) {
+    const ra = Number(a.round), rb = Number(b.round);
+    const aNum = Number.isFinite(ra), bNum = Number.isFinite(rb);
+    if (aNum && bNum && ra !== rb) return rb - ra;
+    const da = raceStart(a.date), db = raceStart(b.date);
+    if (da && db && da.getTime() !== db.getTime()) return db.getTime() - da.getTime();
+    if (aNum !== bNum) return aNum ? -1 : 1;
+    return 0;
+}
+
+/** The latest round that has actually been run, or null if none have. */
+function findLastRace(races) {
+    return (races || []).filter(r => (r.results || []).length)
+                        .slice().sort(byRecency)[0] || null;
+}
+
+/** The latest round whose date has passed, run or not. */
+function findLatestPast(races) {
+    const now = Date.now();
+    return (races || []).filter(r => { const e = raceEnd(r.date); return e && e.getTime() <= now; })
+                        .slice().sort(byRecency)[0] || null;
+}
+
 function countdownHTML(targetDate) {
     if (!targetDate) return '';
     const start = raceStart(targetDate);
@@ -669,7 +708,13 @@ function renderRaceStrip(d) {
     if (!el) return;
 
     const upcoming = findNextRace(d.races);
-    const race = upcoming || (d.races || [])[(d.races || []).length - 1];
+    // A finished round is one with results on it. Only when none have been
+    // run does this fall back to a date that has merely passed — and that
+    // case must not offer a "see the result" button to a race that has no
+    // result, which is what the old array-order fallback could do.
+    const done = upcoming ? null : findLastRace(d.races);
+    const stale = (upcoming || done) ? null : findLatestPast(d.races);
+    const race = upcoming || done || stale;
     if (!race) {
         el.innerHTML = `
           <p class="nb-label">Next race</p>
@@ -684,8 +729,8 @@ function renderRaceStrip(d) {
       <p class="nb-date">Round ${esc(String(race.round ?? '?'))}${when ? ` · ${esc(when)}` : ''}</p>
       <h3 class="nb-title">${esc(race.name || 'To be confirmed')}</h3>
       ${race.track ? `<p class="nb-where">${esc(race.track)}</p>` : ''}
-      <button class="nb-btn" data-page="${upcoming ? 'calendar' : 'results'}">
-        ${upcoming ? 'See the calendar' : 'See the result'}
+      <button class="nb-btn" data-page="${done ? 'results' : 'calendar'}">
+        ${done ? 'See the result' : 'See the calendar'}
       </button>`;
 }
 
@@ -1028,7 +1073,9 @@ function renderStandings() {
 // ── RESULTS PAGE ─────────────────────────────────────────
 function renderResults() {
     const d = cls();
-    const races = (d.races||[]).filter(r=>r.results?.length).slice().reverse();
+    // Same ordering as the race strip, so the two can never disagree about
+    // which round was the last one.
+    const races = (d.races||[]).filter(r=>r.results?.length).slice().sort(byRecency);
     const el = document.getElementById('resultsContent');
     if (!el) return;
     if (!races.length) { el.innerHTML = '<p style="color:var(--muted);padding:2rem">No results yet.</p>'; return; }
