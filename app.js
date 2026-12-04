@@ -595,6 +595,9 @@ function navigate(page, extra) {
     document.querySelectorAll('.nav-link').forEach(a => {
         a.classList.toggle('active', a.dataset.page === page);
     });
+    // Leaving the standings arms the settle again, so coming back to them
+    // plays it rather than showing a board that is already resolved.
+    if (page !== 'standings') boardKey = '';
     // Close nav overlay
     closeNav();
     window.scrollTo(0,0);
@@ -623,6 +626,13 @@ function renderCurrentPage() {
         case 'stewards':   renderStewards(); break;
         case 'dotd':       renderDOTD(); break;
     }
+
+    // On the next frame, so the markup the renderers just wrote is in the
+    // document before it is stamped. The only two callers of this function
+    // are navigating and switching division, both of which are things the
+    // reader did — nothing on a timer reaches here, so the reveal cannot
+    // replay underneath someone who is reading.
+    requestAnimationFrame(revealPage);
 }
 
 // ── HOME PAGE ────────────────────────────────────────────
@@ -1015,6 +1025,110 @@ function titleRace(d, pts, sorted) {
       </div>`;
 }
 
+/**
+ * The board latching on.
+ *
+ * Runs the settle only when what is on screen genuinely changed — the
+ * page being opened, the division switched, the tab switched.
+ * renderStandings() also runs for reasons that have nothing to do with
+ * the reader, such as a background refresh landing, and replaying the
+ * whole order every time one of those happened would be motion that
+ * answers nobody's action and interrupts someone mid-read.
+ */
+let boardKey = '';
+
+/**
+ * Stamp a list so it resolves in order.
+ *
+ * Walks past a single wrapper first: a page whose content is one grid
+ * inside one container should resolve as its cards, not as one block
+ * sliding in. Stops at the first element that actually holds a list.
+ *
+ * The standings are not in here — they have their own settle, with the
+ * leading edge and the counting figures, and running both would be two
+ * animations fighting over the same rows.
+ */
+const REVEAL_ROOTS = ['calendarContent', 'resultsContent', 'driversContent', 'teamsContent',
+                      'recordsContent', 'raceContent', 'cardsContent', 'dotdContent',
+                      'stewardsContent', 'fantasyContent'];
+
+function stampReveal(root) {
+    if (!root) return;
+    // Find the page's actual list rather than assuming where it sits. A
+    // driver page is a filter bar and then a grid; walking down the first
+    // child found the bar and left every card to appear at once. The
+    // densest container within a few levels is the list in every case
+    // here, and it costs one small walk.
+    let best = null, bestN = 1;
+    const walk = (el, depth) => {
+        const kids = [...el.children].filter(c => c.tagName !== 'THEAD' && c.tagName !== 'SCRIPT');
+        if (kids.length > bestN) { best = el; bestN = kids.length; }
+        if (depth < 3) kids.forEach(c => walk(c, depth + 1));
+    };
+    walk(root, 0);
+    if (!best) return;
+
+    const kids = [...best.children];
+    kids.forEach(el => el.classList.remove('rv'));
+    void best.offsetWidth;
+    kids.forEach((el, i) => {
+        el.style.setProperty('--i', i);
+        el.classList.add('rv');
+    });
+}
+
+/** Re-run the reveal for whichever page is on screen. */
+function revealPage() {
+    for (const id of REVEAL_ROOTS) {
+        const el = document.getElementById(id);
+        if (el && el.offsetParent !== null) stampReveal(el);
+    }
+    const nav = document.querySelector('.nav-overlay');
+    if (nav) [...nav.querySelectorAll('.nav-link')].forEach((a, i) => a.style.setProperty('--i', i));
+}
+
+function latchBoard(el, key) {
+    if (!el) return;
+    const rows = el.querySelectorAll('.standings-table tbody tr');
+    rows.forEach((tr, i) => tr.style.setProperty('--i', i));
+    if (key === boardKey) return;
+    boardKey = key;
+    // Cleared on all of them, then one forced reflow for the lot, rather
+    // than one per row: forty rows meant forty layouts.
+    rows.forEach(tr => tr.classList.remove('settle'));
+    void el.offsetWidth;
+    rows.forEach(tr => tr.classList.add('settle'));
+    countPoints(el);
+}
+
+/**
+ * The points figures climbing to their values.
+ *
+ * One timer for the whole column, not one per row. The gap figures are
+ * left alone: they are negative and already read as a difference, so
+ * animating them would just be numbers moving for the sake of it.
+ */
+function countPoints(root) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const spans = [...root.querySelectorAll('td.points span:not(.pts-gap)')]
+        .map(el => ({ el, to: parseInt(el.textContent, 10) }))
+        .filter(x => Number.isFinite(x.to) && x.to > 0);
+    if (!spans.length) return;
+
+    const DUR = 460;
+    const start = performance.now();
+    spans.forEach(x => { x.el.textContent = '0'; });
+    const step = now => {
+        const t = Math.min(1, (now - start) / DUR);
+        // Eased out, so the figures arrive rather than stopping dead.
+        const e = 1 - Math.pow(1 - t, 3);
+        spans.forEach(x => { x.el.textContent = String(Math.round(x.to * e)); });
+        if (t < 1) requestAnimationFrame(step);
+        else spans.forEach(x => { x.el.textContent = String(x.to); });
+    };
+    requestAnimationFrame(step);
+}
+
 function renderStandings() {
     const d = cls();
     const { pts, tpts } = calcStandings(d.races||[], d.drivers||[], d.teams||[]);
@@ -1068,6 +1182,10 @@ function renderStandings() {
             </table>
           </div>`;
     }
+
+    // Both branches above end with a table in place, so the settle is run
+    // once here rather than repeated in each.
+    latchBoard(el, `${currentClass}|${standingsTab}`);
 }
 
 // ── RESULTS PAGE ─────────────────────────────────────────

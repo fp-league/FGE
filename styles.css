@@ -1612,6 +1612,136 @@ body.truck-mode .hero-car {
 .page { display: none; padding-top: 1.5rem; }
 .page.active { display: block; }
 
+/* ── MOTION ───────────────────────────────────────────────
+   Two rules govern everything here.
+
+   One: motion answers an action. Opening a page, switching division,
+   picking out a row — each gets a change you can see, because something
+   genuinely changed. Nothing moves on its own, nothing waits for a
+   scroll position, and no card lifts off the page when a pointer passes
+   over it.
+
+   Two: the vocabulary is a timing screen, because that is the display
+   this subject actually owns. A board latches onto a session and the
+   rows resolve down the order; a screen redraws with a wipe rather than
+   a fade. Borrowing that is what keeps this from looking like motion
+   bolted onto any other website.
+
+   The global prefers-reduced-motion block further down flattens all of
+   it to nothing, so none of this needs its own escape hatch. */
+
+/* Changing page. Short on purpose — this fires on every click in the
+   nav, so anything statelier than this would be in the way by the third
+   time you saw it. */
+.page.active { animation: pageIn 150ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(5px); } }
+
+/* The tick beside a heading draws itself as the screen settles — the
+   one cue that says the new page has latched on. */
+.page.active .section-head h2::before {
+    animation: tickDraw 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation-delay: 60ms;
+}
+@keyframes tickDraw { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.section-head h2::before { transform-origin: 50% 100%; }
+
+/* ── the board latching on ──
+   The standings resolve top-down rather than appearing all at once. The
+   stagger is deliberately tight: at the 80–100ms per row everything else
+   uses, a full grid takes four seconds to finish and reads as a loading
+   screen. At 20ms it reads as a board catching up with the session,
+   which is the thing being described, and the last row is in before
+   anyone has finished looking at the first. */
+.standings-table tbody tr.settle {
+    animation: rowSettle 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation-delay: calc(var(--i, 0) * 20ms);
+}
+@keyframes rowSettle {
+    from { opacity: 0; transform: translateX(-6px); }
+}
+/* The leading edge that sweeps down the order with it. */
+.standings-table tbody tr.settle::after {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+    background: var(--class-color);
+    animation: edgeWipe 420ms ease-out both;
+    animation-delay: calc(var(--i, 0) * 20ms);
+    pointer-events: none;
+}
+@keyframes edgeWipe { from { opacity: 1; } to { opacity: 0; } }
+.standings-table tbody tr { position: relative; }
+
+/* Picking out a row. A timing screen marks the car you are watching with
+   an edge, not by floating the row towards you. */
+.standings-table tbody tr::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: var(--class-color);
+    transform: scaleX(0); transform-origin: 0 50%;
+    transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
+    pointer-events: none;
+}
+.standings-table tbody tr:hover::before,
+.standings-table tbody tr:focus-visible::before { transform: scaleX(1); }
+
+/* A figure that is counting holds its width, or the column jitters as
+   the digits climb. */
+.standings-table td.points { font-variant-numeric: tabular-nums; }
+
+/* ── everything else resolving ──
+   The same idea as the board, applied to every page: whatever the page
+   is a list of — rounds, results, drivers, teams, cards — comes in down
+   the order instead of all at once. One class and one custom property do
+   the whole site, so a new page gets this by being a list, not by
+   someone remembering to style it.
+
+   The stagger caps at fourteen steps. Uncapped, a forty-driver grid
+   spends most of a second finishing, and the tail of it is a progress
+   bar nobody asked for. */
+.rv {
+    animation: rvIn 300ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation-delay: calc(min(var(--i, 0), 14) * 28ms);
+}
+@keyframes rvIn { from { opacity: 0; transform: translateY(8px); } }
+
+/* The hero, once, on the way in. The slab and the eyebrow lead, the
+   headline follows them — the order a title card is read in. */
+.page.active .hero-eyebrow { animation: rvIn 340ms cubic-bezier(0.2,0.7,0.3,1) both; animation-delay: 40ms; }
+.page.active .hero-title   { animation: heroTitle 520ms cubic-bezier(0.2,0.7,0.3,1) both; animation-delay: 110ms; }
+.page.active .hero-sub,
+.page.active .hero-cta     { animation: rvIn 340ms cubic-bezier(0.2,0.7,0.3,1) both; animation-delay: 240ms; }
+@keyframes heroTitle {
+    from { opacity: 0; transform: translateY(14px) scale(0.985); letter-spacing: 0.04em; }
+}
+
+/* The seconds digit. The countdown rebuilds its markup once a second, so
+   this restarts on its own — the pulse IS the tick, not a loop running
+   next to one. */
+#cd-s { display: inline-block; animation: secTick 1s ease-out both; }
+@keyframes secTick {
+    0%   { transform: scale(1.18); color: var(--class-on-dark); }
+    18%  { transform: scale(1);    color: inherit; }
+}
+
+/* Hover, kept to one gesture across the site: an edge arrives, nothing
+   lifts off the page. Cards that already had a border get the class
+   colour on it; the rest get a marker down the leading side. */
+.cal-card, .nb-side, .news-card, .team-card, .driver-card { position: relative; }
+.cal-card::before, .news-card::before, .team-card::before, .driver-card::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: var(--class-color);
+    transform: scaleX(0); transform-origin: 0 50%;
+    transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1);
+    pointer-events: none;
+}
+.cal-card:hover::before, .news-card:hover::before,
+.team-card:hover::before, .driver-card:hover::before { transform: scaleX(1); }
+
+/* The nav overlay, so opening it reads as a panel arriving rather than a
+   screen being replaced. */
+.nav-overlay.open .nav-link {
+    animation: rvIn 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation-delay: calc(min(var(--i, 0), 10) * 34ms + 60ms);
+}
+
 /* ── UTIL ── */
 .hidden { display: none !important; }
 .season-divider { height: 2px; background: linear-gradient(90deg, var(--class-color) 0%, transparent 60%); margin-bottom: 1.5rem; border-radius: 0; transition: background 0.3s; }
