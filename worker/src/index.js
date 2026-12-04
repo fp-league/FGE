@@ -1536,7 +1536,14 @@ async function getDiscordMembers(request, env) {
  * back into the scheduled handler.
  */
 async function announceLottery(env, drew) {
-  const channel = env.ANNOUNCE_CHANNEL_ID || env.ANNOUNCE_CHANNEL_GT3
+  // A lottery result is not a race result. Without its own channel this
+  // fell through to the first announce channel that was set, which is
+  // GT3's — so the draw was being posted into the race-results feed,
+  // where it reads as noise and is easy to miss entirely. CASINO_CHANNEL_ID
+  // is checked first; the old chain stays as the fallback so an
+  // unconfigured league still announces somewhere rather than silently.
+  const channel = env.CASINO_CHANNEL_ID
+               || env.ANNOUNCE_CHANNEL_ID || env.ANNOUNCE_CHANNEL_GT3
                || env.ANNOUNCE_CHANNEL_GT4 || env.ANNOUNCE_CHANNEL_TRUCK;
   if (!channel || !env.DISCORD_TOKEN) return;
 
