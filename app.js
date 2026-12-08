@@ -2925,6 +2925,156 @@ function dismissInstall() {
     try { localStorage.setItem('fge_install_dismissed', '1'); } catch(e) {}
 }
 
+// ── CHRISTMAS ─────────────────────────────────────────────
+/**
+ * On through December and the first days of January, then gone.
+ *
+ * Date-gated rather than a flag someone has to remember to turn off,
+ * because the person who puts the decorations up in December is never
+ * the person thinking about them in February.
+ *
+ * The manual choice is remembered against the season it was made in, so
+ * turning the lights off this year does not leave them off next year —
+ * a permanent "off" nobody remembers setting is the same bug in the
+ * other direction.
+ */
+const XMAS_KEY = 'fge_xmas';
+
+function xmasSeason(now = new Date()) {
+    const m = now.getMonth(), d = now.getDate();
+    if (m === 11) return now.getFullYear();          // December
+    if (m === 0 && d <= 2) return now.getFullYear() - 1;  // the first two days of January
+    return null;
+}
+
+function xmasOn() {
+    const season = xmasSeason();
+    if (season === null) return false;
+    try {
+        const saved = JSON.parse(localStorage.getItem(XMAS_KEY) || 'null');
+        if (saved && saved.season === season) return !!saved.on;
+    } catch (e) { /* storage can be off; the season decides */ }
+    return true;
+}
+
+const XMAS_BULBS = ['var(--class-color)', 'var(--pine)', 'var(--gold)', 'var(--ice)', '#FFFFFF'];
+
+function applyXmas(on) {
+    document.body.classList.toggle('xmas', on);
+
+    const strip = document.getElementById('xmasLights');
+    if (strip) {
+        strip.innerHTML = '';
+        if (on) {
+            // One bulb per ~54px of viewport, so the string looks the same
+            // density on a phone as on a desktop instead of bunching up.
+            const n = Math.max(8, Math.min(34, Math.round(window.innerWidth / 54)));
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < n; i++) {
+                const b = document.createElement('span');
+                b.className = 'xbulb';
+                b.style.setProperty('--c', XMAS_BULBS[i % XMAS_BULBS.length]);
+                // Out of step with each other, or the whole string blinks
+                // as one and reads as a warning light.
+                b.style.setProperty('--d', (i % 7) * 0.42 + 's');
+                frag.appendChild(b);
+            }
+            strip.appendChild(frag);
+        }
+    }
+
+    const btn = document.getElementById('xmasToggle');
+    if (btn) {
+        btn.textContent = on ? 'Christmas lights: on' : 'Christmas lights: off';
+        btn.setAttribute('aria-pressed', String(on));
+    }
+
+    if (on) startSnow(); else stopSnow();
+}
+
+function toggleXmas() {
+    const season = xmasSeason();
+    const on = !document.body.classList.contains('xmas');
+    if (season !== null) {
+        try { localStorage.setItem(XMAS_KEY, JSON.stringify({ season, on })); } catch (e) {}
+    }
+    applyXmas(on);
+}
+
+/* ── snow ──
+   A canvas rather than a few hundred elements: the flakes move every
+   frame, and moving DOM nodes every frame is how a page starts dropping
+   them. Small and faint on purpose — it falls in front of the page, so
+   anything heavier would be sitting on top of a classification. */
+let snowRAF = null, snowFlakes = [], snowCanvas = null, snowCtx = null;
+
+function snowSize() {
+    if (!snowCanvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    snowCanvas.width = Math.floor(window.innerWidth * dpr);
+    snowCanvas.height = Math.floor(window.innerHeight * dpr);
+    snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function startSnow() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (snowRAF) return;
+    snowCanvas = document.getElementById('snow');
+    if (!snowCanvas) return;
+    snowCtx = snowCanvas.getContext('2d');
+    snowSize();
+
+    const w = window.innerWidth, h = window.innerHeight;
+    const n = Math.max(30, Math.min(90, Math.round(w / 20)));
+    snowFlakes = Array.from({ length: n }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: 0.6 + Math.random() * 1.6,
+        vy: 0.22 + Math.random() * 0.62,
+        drift: (Math.random() - 0.5) * 0.35,
+        phase: Math.random() * Math.PI * 2,
+        a: 0.25 + Math.random() * 0.45,
+    }));
+
+    let last = performance.now();
+    const frame = now => {
+        // Scaled by real elapsed time, so the fall does not speed up on a
+        // 120Hz screen or crawl after the tab has been in the background.
+        const dt = Math.min(64, now - last) / 16.67;
+        last = now;
+        const W = window.innerWidth, H = window.innerHeight;
+        snowCtx.clearRect(0, 0, W, H);
+        snowCtx.fillStyle = '#FFFFFF';
+        for (const f of snowFlakes) {
+            f.y += f.vy * dt;
+            f.phase += 0.012 * dt;
+            f.x += (f.drift + Math.sin(f.phase) * 0.22) * dt;
+            if (f.y - f.r > H) { f.y = -f.r; f.x = Math.random() * W; }
+            if (f.x < -8) f.x = W + 8; else if (f.x > W + 8) f.x = -8;
+            snowCtx.globalAlpha = f.a;
+            snowCtx.beginPath();
+            snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            snowCtx.fill();
+        }
+        snowCtx.globalAlpha = 1;
+        snowRAF = requestAnimationFrame(frame);
+    };
+    snowRAF = requestAnimationFrame(frame);
+    window.addEventListener('resize', snowSize);
+}
+
+function stopSnow() {
+    if (snowRAF) { cancelAnimationFrame(snowRAF); snowRAF = null; }
+    window.removeEventListener('resize', snowSize);
+    if (snowCtx) snowCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+// A hidden tab should not be drawing snow nobody is looking at.
+document.addEventListener('visibilitychange', () => {
+    if (!document.body.classList.contains('xmas')) return;
+    if (document.hidden) stopSnow(); else startSnow();
+});
+
 // ── COUNTDOWN TICK ────────────────────────────────────────
 function startCountdownTick() {
     setInterval(() => {
@@ -3041,6 +3191,7 @@ async function init() {
     try { syncStewardsNav(); } catch(e) {}
     try { navigate('home'); } catch(e) { console.error('navigate failed', e); }
     try { startCountdownTick(); } catch(e) {}
+    try { applyXmas(xmasOn()); } catch(e) { console.error('xmas', e); }
     try { pollLive(); } catch(e) {}
 
     // Register service worker

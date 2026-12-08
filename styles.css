@@ -1742,6 +1742,81 @@ body.truck-mode .hero-car {
     animation-delay: calc(min(var(--i, 0), 10) * 34ms + 60ms);
 }
 
+/* ── CHRISTMAS ────────────────────────────────────────────
+   Everything here hangs off body.xmas and nothing else in the stylesheet
+   knows about it, so the season adds and removes itself cleanly.
+
+   Boldness goes in one place: a string of lights hung from the navbar.
+   It is strung from the bar rather than placed on the page so it stays
+   put while you scroll, the way real lights hang off a pit garage. The
+   rest — snow, a green and a gold in the palette — stays quiet, because
+   a racing site in December is still a racing site.
+
+   The existing prefers-reduced-motion block kills the twinkle, and the
+   snow checks the same query in script before it starts. */
+body.xmas {
+    --pine: #1FA85C;    /* 6.2:1 on the night ground */
+    --gold: #FFC400;    /* 11.9:1 */
+    --ice:  #9FD6FF;    /* 12.1:1 */
+}
+
+.xmas-lights { display: none; }
+body.xmas .xmas-lights {
+    display: flex;
+    position: absolute; left: 0; right: 0; top: 100%;
+    justify-content: space-around; align-items: flex-start;
+    height: 20px; padding: 0 2vw;
+    pointer-events: none; z-index: 2;
+}
+/* The wire. One pixel, barely lit — the bulbs should read, not the cable. */
+body.xmas .xmas-lights::before {
+    content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px;
+    background: rgba(255, 255, 255, 0.16);
+}
+.xbulb {
+    width: 7px; height: 11px; border-radius: 50% 50% 46% 46%;
+    background: var(--c); flex: none;
+    box-shadow: 0 0 9px 1px var(--c), 0 0 18px 2px var(--c);
+    animation: xtwinkle 3.4s ease-in-out infinite;
+    animation-delay: var(--d, 0s);
+    transform-origin: 50% 0;
+}
+/* Every other bulb hangs a little lower, so the string reads as a string
+   and not as a row of dots on a rule. */
+.xbulb:nth-child(even) { margin-top: 4px; }
+@keyframes xtwinkle {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.32; }
+}
+
+/* Snow sits in front of the page but takes no clicks. Low opacity and
+   small flakes: it must never make a classification harder to read. */
+#snow {
+    display: none;
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 450; opacity: 0.8;
+}
+body.xmas #snow { display: block; }
+
+/* The one touch on the page itself: the hero slab turns candy cane.
+   Kept to the slab, which is already a block of flat accent colour and
+   carries no text. */
+body.xmas .hero-slab {
+    background: repeating-linear-gradient(
+        -45deg,
+        var(--class-color) 0 14px,
+        #FFFFFF 14px 28px);
+}
+
+/* The toggle in the menu, styled like the Discord link beside it. */
+.xmas-toggle {
+    background: none; border: 0; cursor: pointer;
+    font: inherit; color: var(--grey);
+    letter-spacing: 0.14em; text-transform: uppercase;
+    padding: 0; transition: color 0.18s;
+}
+.xmas-toggle:hover { color: var(--class-on-dark); }
+
 /* ── UTIL ── */
 .hidden { display: none !important; }
 .season-divider { height: 2px; background: linear-gradient(90deg, var(--class-color) 0%, transparent 60%); margin-bottom: 1.5rem; border-radius: 0; transition: background 0.3s; }

@@ -283,6 +283,10 @@ body {
             </a>
             <button class="nav-toggle" id="navToggle" aria-label="Menu"><span></span><span></span><span></span></button>
         </div>
+        <!-- Strung from the bar, so it stays up while the page scrolls.
+             The bulbs are filled in by script, since how many fit is a
+             question about the viewport. Decorative throughout. -->
+        <div class="xmas-lights" id="xmasLights" aria-hidden="true"></div>
     </nav>
 
     <!-- Full-screen nav overlay -->
@@ -306,8 +310,12 @@ body {
         </ul>
         <div class="nav-overlay-foot">
             <a href="https://discord.gg/3MCku8pBjK" target="_blank" rel="noopener">DISCORD</a>
+            <button type="button" class="xmas-toggle" id="xmasToggle"
+                    onclick="toggleXmas()">Christmas lights</button>
         </div>
     </div>
+
+    <canvas id="snow" aria-hidden="true"></canvas>
 
     <!-- Porsche intro -->
     <div class="lights-out" id="lightsOut">
