@@ -376,8 +376,14 @@ const GOLD  = 0xFFC400;        // a completed set is worth a different colour
  * Ten embeds is Discord's ceiling for one message, so the summary plus nine
  * cards. Cards with no art still appear in the summary lines; they just have
  * nothing to show.
+ *
+ * `newIds`, when given, says which cards were new before this opening. A
+ * bulk buy needs it: with twenty-five cards in hand, "copies is 1" cannot
+ * tell a card pulled twice just now from one they already had, and both
+ * would be labelled a duplicate. Without it the copies count decides, as
+ * it always did for a single free pack.
  */
-export function packEmbeds(summary, pulled, copies) {
+export function packEmbeds(summary, pulled, copies, newIds) {
   const MAX_EMBEDS = 10;
   const art = c => c.cardImage || c.photo;
   const shown = pulled.filter(art).slice(0, MAX_EMBEDS - 1);
@@ -385,7 +391,7 @@ export function packEmbeds(summary, pulled, copies) {
 
   return {
     embeds: [summary, ...shown.map(c => {
-      const isNew = (copies[c.id] || 0) <= 1;
+      const isNew = newIds ? newIds.has(c.id) : (copies[c.id] || 0) <= 1;
       return {
         title: `${RARITY[c.rarity].icon} ${c.name}${c.number ? `  #${c.number}` : ''}`,
         description: `**${RARITY[c.rarity].label}**` +

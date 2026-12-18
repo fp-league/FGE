@@ -214,9 +214,16 @@ commands.push(
   { name: 'shop', description: 'Packs you can buy' },
   {
     name: 'buy',
-    description: 'Buy and open a pack',
-    options: [{ name: 'pack', description: 'Pick a pack — prices are shown in the list',
-                type: 3, required: true, autocomplete: true }],
+    description: 'Buy and open packs — up to five at a time',
+    options: [
+      { name: 'pack', description: 'Pick a pack — prices are shown in the list',
+        type: 3, required: true, autocomplete: true },
+      // min/max let Discord reject a silly number before it reaches the
+      // Worker. The handler clamps as well, because an interaction can
+      // arrive from anywhere and this one spends credits.
+      { name: 'amount', description: 'How many packs (1\u20135, default 1)',
+        type: 4, required: false, min_value: 1, max_value: 5 },
+    ],
   },
   {
     name: 'sell',

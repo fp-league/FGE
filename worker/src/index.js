@@ -791,7 +791,8 @@ async function handleEconomy(interaction, record, env) {
       case 'mybets':    embed = await showMyBets(env, interaction); break;
       case 'rich':    embed = await showRich(env); break;
       case 'shop':    embed = await showShop(env, interaction); break;
-      case 'buy':     embed = await buyPack(env, interaction, pick('pack'), record); break;
+      case 'buy':     embed = await buyPack(env, interaction, pick('pack'), record,
+                                             pick('amount')); break;
       case 'sell':    embed = await sellCard(env, interaction, pick('name'),
                                              pick('amount'), record); break;
       default: return null;

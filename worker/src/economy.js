@@ -616,10 +616,33 @@ export async function showShop(env, interaction) {
 
 /* ── /buy ──────────────────────────────────────────────── */
 
-export async function buyPack(env, interaction, packId, record) {
+/**
+ * The most packs one `/buy` can open.
+ *
+ * Five because that is where the output stops being readable: a pack is
+ * five cards, so five packs is twenty-five, and Discord will show nine
+ * pictures at most. Past that you are paying for cards you never see
+ * pulled, which is the whole point of opening a pack.
+ */
+export const MAX_BULK_PACKS = 5;
+
+/**
+ * Non-finite, missing, a string, a float, or beyond the cap all land on
+ * something sane. Discord's own min/max already rejects most of it, but
+ * this call spends money and an interaction can be sent by hand.
+ */
+export function packCount(n) {
+  if (n === undefined || n === null || n === '') return 1;
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v)) return 1;
+  return Math.max(1, Math.min(MAX_BULK_PACKS, v));
+}
+
+export async function buyPack(env, interaction, packId, record, howMany) {
   const user = userOf(interaction);
   if (!user.id) return simple('Who are you?', "Couldn't read your Discord account.");
 
+  const count = packCount(howMany);
   const cfg = await settings(env);
   const all = await listPackTypes(env);
   if (!all.length) return simple('Shop is empty', 'No packs are on sale yet.');
@@ -638,23 +661,42 @@ export async function buyPack(env, interaction, packId, record) {
     return simple('Nothing to put in it', 'There are no cards yet.');
   }
 
-  // Take the money first. If the draw somehow fails afterwards it refunds;
-  // the other order hands out cards to people who couldn't pay.
-  const paid = await adjust(env, user.id, -pack.price, `Bought ${pack.name}`, cfg);
+  // What they already had, read BEFORE anything is inserted. Working out
+  // what is new from the collection afterwards cannot tell a card pulled
+  // twice in one go from a card they already owned — both end on two
+  // copies — and over five packs that happens constantly.
+  const had = await env.DB.prepare(
+    `SELECT driver_id, copies FROM card_collection WHERE user_id = ? AND class = ?`
+  ).bind(user.id, SET).all();
+  const before = {};
+  for (const r of (had.results || [])) before[r.driver_id] = r.copies;
+
+  // One charge for the lot, taken first. If the draw fails afterwards it
+  // refunds; the other order hands out cards to people who couldn't pay.
+  const total = pack.price * count;
+  const paid = await adjust(env, user.id, -total, count > 1
+    ? `Bought ${count} × ${pack.name}` : `Bought ${pack.name}`, cfg);
   if (!paid) {
     const w = await wallet(env, user.id, cfg);
-    const short = pack.price - w.balance;
+    const short = total - w.balance;
+    const each = count > 1
+      ? `${count} × **${pack.name}** costs ${money(total, cfg)}`
+      : `**${pack.name}** costs ${money(total, cfg)}`;
     return simple('Not enough',
-      `**${pack.name}** costs ${money(pack.price, cfg)} and you have ${money(w.balance, cfg)}.\n` +
-      `${money(short, cfg)} short — try \`/work\`.`);
+      `${each} and you have ${money(w.balance, cfg)}.\n` +
+      `${money(short, cfg)} short — try \`/work\`` +
+      (count > 1 ? ', or buy fewer.' : '.'));
   }
 
-  let pulled;
+  let pulled = [];
   try {
-    pulled = drawPack(set, packOpts(pack));
-    if (!pulled.length) throw new Error('empty pack');
+    for (let i = 0; i < count; i++) {
+      const one = drawPack(set, packOpts(pack));
+      if (!one.length) throw new Error('empty pack');
+      pulled = pulled.concat(one);
+    }
   } catch (err) {
-    await adjust(env, user.id, pack.price, `Refund: ${pack.name}`, cfg);
+    await adjust(env, user.id, total, `Refund: ${pack.name}`, cfg);
     return simple('That pack came out empty',
       'Your money has been refunded. Tell an admin the pack is set up wrong.');
   }
@@ -667,15 +709,15 @@ export async function buyPack(env, interaction, packId, record) {
        ON CONFLICT (user_id, class, driver_id)
        DO UPDATE SET copies = copies + 1, rarity = excluded.rarity`
     ).bind(user.id, SET, c.id, c.rarity, now)),
-    // A bought pack counts towards the totals but leaves the free-pack clock
+    // Bought packs count towards the totals but leave the free-pack clock
     // alone — paying for one shouldn't cost you your eight-hourly.
     env.DB.prepare(
       `INSERT INTO card_packs (user_id, last_opened, total_packs, total_cards)
-       VALUES (?, 0, 1, ?)
+       VALUES (?, 0, ?, ?)
        ON CONFLICT (user_id) DO UPDATE SET
-         total_packs = total_packs + 1,
+         total_packs = total_packs + excluded.total_packs,
          total_cards = total_cards + excluded.total_cards`
-    ).bind(user.id, pulled.length),
+    ).bind(user.id, count, pulled.length),
   ]);
 
   const owned = await env.DB.prepare(
@@ -684,24 +726,44 @@ export async function buyPack(env, interaction, packId, record) {
   const copies = {};
   for (const r of (owned.results || [])) copies[r.driver_id] = r.copies;
 
+  // NEW belongs to the first pull of a card they did not already own; the
+  // second copy out of the same batch is a duplicate like any other.
+  const seen = new Set();
+  const fresh = pulled.map(c => {
+    const isNew = !before[c.id] && !seen.has(c.id);
+    seen.add(c.id);
+    return isNew;
+  });
+
   const best = pulled.reduce((a, b) =>
     RARITIES.indexOf(b.rarity) > RARITIES.indexOf(a.rarity) ? b : a, pulled[0]);
 
-  const lines = pulled.map(c => {
-    const isNew = (copies[c.id] || 0) <= 1;
-    return `${RARITY[c.rarity].icon} **${c.name}**${c.number ? ` #${c.number}` : ''}` +
-           ` — ${RARITY[c.rarity].label}${isNew ? '  ✨ NEW' : '  ·  dupe'}`;
-  });
+  // Rarest first, and a new card ahead of a duplicate of the same rarity.
+  // Over five packs the order they happened to come out in is noise, and
+  // only nine of them get a picture — those nine should be the ones worth
+  // looking at.
+  const order = pulled.map((c, i) => ({ c, isNew: fresh[i] }))
+    .sort((a, b) => (RARITIES.indexOf(b.c.rarity) - RARITIES.indexOf(a.c.rarity))
+                 || (Number(b.isNew) - Number(a.isNew)));
 
+  const lines = order.map(({ c, isNew }) =>
+    `${RARITY[c.rarity].icon} **${c.name}**${c.number ? ` #${c.number}` : ''}` +
+    ` — ${RARITY[c.rarity].label}${isNew ? '  ✨ NEW' : '  ·  dupe'}`);
+
+  const newCount = fresh.filter(Boolean).length;
   const have = Object.keys(copies).filter(k => set.some(c => c.id === k)).length;
   const summary = {
-    title: `${pack.emoji} ${nameOf(user)} opened a ${pack.name}`,
-    description: lines.join('\n'),
+    title: count > 1
+      ? `${pack.emoji} ${nameOf(user)} opened ${count} × ${pack.name}`
+      : `${pack.emoji} ${nameOf(user)} opened a ${pack.name}`,
+    description: (count > 1
+        ? `${pulled.length} cards · **${newCount}** new\n\n` : '') + lines.join('\n'),
     color: RARITY[best.rarity].colour,
     footer: { text: `${have}/${set.length} collected · ${paid.balance.toLocaleString('en-GB')} ` +
                     `${cfg.currency_emoji} left · dupes sell with /sell` },
   };
-  return packEmbeds(summary, pulled, copies);
+  return packEmbeds(summary, order.map(o => o.c), copies, new Set(
+    order.filter(o => o.isNew).map(o => o.c.id)));
 }
 
 /* ── /sell ─────────────────────────────────────────────── */
