@@ -2893,8 +2893,12 @@ function lightsOut() {
     // Intro already played this session (eg. a refresh) — drop the overlay now.
     if (alreadyPlayed) { lift(() => killIntro(el)); return; }
 
-    try { sessionStorage.setItem('fge_lit','1'); } catch(e) {}
+    // Marked as played when it HAS played, not when it starts. Setting the
+    // flag up front means anything that reloads the page mid-intro — a
+    // service worker taking over, a dropped connection, the reader hitting
+    // refresh — leaves a flag claiming an intro that nobody saw.
     setTimeout(() => lift(() => {
+        try { sessionStorage.setItem('fge_lit','1'); } catch(e) {}
         el.classList.add('hidden');
         setTimeout(() => { el.style.display = 'none'; }, 400);
     }), 1400);
@@ -3204,9 +3208,20 @@ async function init() {
                 reg.update().catch(()=>{});
                 // When a new worker takes over, reload once so the page isn't
                 // left running a half-old set of assets.
+                //
+                // Except on a first visit. With no controller yet, this
+                // registration IS the install: the worker claims the page,
+                // controllerchange fires, and the page reloads seconds after
+                // someone arrived — for no gain, because the markup on screen
+                // is the markup the new worker would serve anyway. It also ate
+                // the intro, which is marked as played before it finishes, so
+                // the reload landed on a flag saying the car had already
+                // driven past. A visitor's first ever load was the one that
+                // never got to see it.
+                const hadController = !!navigator.serviceWorker.controller;
                 let reloaded = false;
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
-                    if (reloaded) return;
+                    if (!hadController || reloaded) return;
                     reloaded = true;
                     window.location.reload();
                 });

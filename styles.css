@@ -315,15 +315,26 @@ body > .footer { flex-shrink: 0; width: 100%; }
     background: linear-gradient(90deg, transparent 0%, var(--gt3) 30%, var(--gt3) 70%, transparent 100%);
     opacity: 0.6;
 }
+/* The car rests where it ends up and is driven in by transform. The
+   animation used to move `left`, which lays the page out again on every
+   frame of a 1.1s move across the whole screen — the one animation on
+   the site guaranteed to run on the slowest moment of the slowest
+   device, a cold first load on a phone. A transform is composited and
+   costs the layout nothing.
+
+   -150% of its own width clears the left edge at every viewport: the car
+   is 58vw wide and sits at 18%, so it ends up well off screen either
+   way. */
 .intro-car {
-    position: absolute; bottom: 28%; left: -65%;
+    position: absolute; bottom: 28%; left: 18%;
     width: min(58vw, 720px); height: auto;
-    filter: drop-shadow(0 8px 32px rgba(225,6,0,0.5));
+    filter: drop-shadow(0 8px 32px rgba(232, 25, 44, 0.5));
+    transform: translateX(-150%);
     animation: carDrive 1.1s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s forwards;
 }
 @keyframes carDrive {
-    0%   { left: -65%; }
-    100% { left: 18%; }
+    from { transform: translateX(-150%); }
+    to   { transform: translateX(0); }
 }
 .intro-title {
     position: absolute; top: 50%; right: 6%;
@@ -2277,7 +2288,11 @@ textarea:focus-visible,
         scroll-behavior: auto !important;
     }
     .nl-dot, .lv-dot { animation: none; box-shadow: none; }
-    .intro-car { animation: none; }
+    /* Without the transform this left the car at its starting offset,
+       which is off the left of the screen: the intro played for everyone
+       who asked for less motion as an empty black rectangle. It does not
+       drive in, it is simply already there. */
+    .intro-car { animation: none; transform: translateX(0); }
 }
 
 /* A DNF is dimmed, but it also says DNF — colour is never the only signal. */
