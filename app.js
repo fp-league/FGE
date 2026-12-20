@@ -1183,10 +1183,101 @@ function renderStandings() {
           </div>`;
     }
 
+    // The title permutations go under the drivers table only. On the teams
+    // tab they would be answering a question nobody asked.
+    if (standingsTab !== 'teams') {
+        try { el.insertAdjacentHTML('beforeend', permutationsHTML(d)); }
+        catch (e) { console.error('permutations', e); }
+    }
+
     // Both branches above end with a table in place, so the settle is run
     // once here rather than repeated in each.
     latchBoard(el, `${currentClass}|${standingsTab}`);
 }
+
+/**
+ * What is still possible in the title race.
+ *
+ * Says nothing at all unless there is something true to say — no rounds
+ * left, nobody scoring, or a one-driver field all produce an empty
+ * string rather than a box explaining that there is no news.
+ *
+ * The arithmetic is in lib/permutations.js and tested there. This only
+ * puts words round it, and the words are chosen to match exactly what
+ * was proved: "can still win" where someone can finish strictly ahead,
+ * "countback" where the best they can do is draw level.
+ */
+function permutationsHTML(d) {
+    const P = window.perms;
+    if (!P) return '';                       // the module has not landed yet
+
+    const cfg = pointsCfg(d);
+    const { pts } = calcStandings(d.races || [], d.drivers || [], d.teams || [], cfg);
+    const rows = (d.drivers || []).map(drv => {
+        const key = driverKey(drv);
+        const wins = (d.races || []).filter(r =>
+            r.results?.length && resultKey(r.results[0], d.drivers) === key).length;
+        return { key, name: drv.name, points: pts[key] || 0, wins };
+    }).filter(r => r.name);
+
+    const st = P.titleState(rows, d.races || [], cfg);
+    if (!st || st.decided) return '';
+    if (!rows.some(r => r.points > 0)) return '';   // nothing has been raced for yet
+
+    const n = st.left;
+    const roundWord = `${n} round${n === 1 ? '' : 's'} left`;
+    const overRounds = n === 1 ? 'in the final round' : `over the last ${n} rounds`;
+    let body;
+
+    if (st.clinched) {
+        body = `<p class="perm-lead"><strong>${esc(st.leader.name)}</strong> cannot be caught.
+                The title is settled with ${roundWord} to run.</p>`;
+    } else {
+        const hunt = st.inTheHunt;
+        const level = st.contenders.filter(c => c.onlyLevel);
+        const lines = hunt.slice(0, 6).map((c, i) => {
+            const need = i === 0 ? '' :
+                `needs ${c.gap + 1} more than ${esc(st.leader.name)} ${overRounds}`;
+            return `<li class="perm-row">
+                      <span class="perm-name">${esc(c.name)}</span>
+                      <span class="perm-max">max ${c.ceiling}</span>
+                      ${need ? `<span class="perm-need">${need}</span>` : ''}
+                    </li>`;
+        }).join('');
+
+        let clinch = '';
+        if (st.canClinchThisRound !== null) {
+            const need = st.canClinchThisRound;
+            const place = P.positionFor(need, cfg);
+            const how = need === 0 ? 'whatever happens'
+                      : place === null ? `scoring ${need} — a win with the bonus`
+                      : place === 1 ? 'winning'
+                      : `finishing ${ordinal(place)} or better`;
+            clinch = `<p class="perm-clinch"><strong>${esc(st.leader.name)}</strong>
+                      is champion this round by ${how}.</p>`;
+        }
+
+        const levelNote = level.length
+            ? `<p class="perm-note">${level.map(c => esc(c.name)).join(', ')}
+               can only draw level at best — that would go to countback.</p>`
+            : '';
+
+        // Six is as many as anyone reads. Say so rather than silently
+        // dropping the rest, or the count above contradicts the list below.
+        const more = hunt.length > 6
+            ? `<p class="perm-note">Showing the top six of ${hunt.length}.</p>` : '';
+
+        body = `<p class="perm-lead">${hunt.length} still in it with ${roundWord}.
+                  ${st.available} points are still on the table.</p>
+                <ul class="perm-list">${lines}</ul>${more}${clinch}${levelNote}`;
+    }
+
+    return `<section class="perm">
+              <h3 class="perm-head">Still possible</h3>
+              ${body}
+            </section>`;
+}
+
 
 // ── RESULTS PAGE ─────────────────────────────────────────
 function renderResults() {

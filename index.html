@@ -590,6 +590,8 @@ body {
   // other, and a records page that disagreed with the archive would be
   // worse than no records page.
   import { seasonSummary, seasonFinale, records, careerTotals } from './lib/season.js';
+  import * as perms from './lib/permutations.js';
+  window.perms = perms;
   window.seasonSummary = seasonSummary;
   window.seasonFinale = seasonFinale;
   window.seasonRecords = records;
@@ -599,6 +601,9 @@ body {
     try { renderRecords(); } catch (e) {}
   }
   try { syncRecordsNav(); } catch (e) {}
+  // app.js renders the standings before this module lands, and the
+  // permutations need it — so redraw once it is here.
+  try { if (typeof currentPage !== 'undefined' && currentPage === 'standings') renderStandings(); } catch (e) {}
 </script>
 </body>
 </html>
