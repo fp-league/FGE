@@ -18,7 +18,7 @@ ANNOUNCE_CHANNEL_GT3 = "1477783134631366706"   # 🔴〡race🥇
 ANNOUNCE_CHANNEL_GT4 = "1478448745996619948"   # 🔵〡race🥇
 # Trucks had no channel at all, so nothing Truck ever announced — not a
 # result, not a live session. Paste the channel id between the quotes.
-ANNOUNCE_CHANNEL_TRUCK = ""
+ANNOUNCE_CHANNEL_TRUCK = "1563515556479639717" #race
 # Used for any division when the one above is blank.
 ANNOUNCE_CHANNEL_ID = ""
 # Where lottery draws are announced. Left empty, results fall through to
