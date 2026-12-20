@@ -11,8 +11,9 @@
  * would be made. Real SQLite underneath, because the throttle state and
  * the one-row-per-session rule live in the database.
  */
-import { syncLivePost, towerEmbed, visibleSig, isLive, isOver, EDIT_EVERY_MS, TOWER_ROWS }
-  from '../worker/src/livepost.js';
+import { syncLivePost, towerEmbed, visibleSig, isLive, isOver, liveChannel,
+         EDIT_EVERY_MS, TOWER_ROWS } from '../worker/src/livepost.js';
+import { classColour } from '../worker/src/classes.js';
 import { makeEnv } from './d1-sqlite.mjs';
 
 let pass = 0, fail = 0;
@@ -166,6 +167,48 @@ console.log('\nWHAT IT SAYS');
   const empty = towerEmbed(session('formation', []));
   ok('a session with no order yet says so rather than looking broken',
      /not posted yet/i.test(empty.description), empty.description);
+}
+
+console.log('\nTHREE DIVISIONS');
+{
+  // Each division has its own results channel. Timing a Truck race into
+  // the GT3 feed is what the first version did, and it is wrong in a way
+  // nobody would report — it just looks like noise in the wrong channel.
+  const env = rig();
+  delete env.LIVE_CHANNEL_ID;
+  env.ANNOUNCE_CHANNEL_GT3 = 'c-gt3';
+  env.ANNOUNCE_CHANNEL_GT4 = 'c-gt4';
+  env.ANNOUNCE_CHANNEL_TRUCK = 'c-truck';
+
+  for (const [cls, chan, label] of [['gt3','c-gt3','GT3'], ['gt4','c-gt4','GT4'], ['truck','c-truck','TRUCK']]) {
+    const env2 = rig();
+    delete env2.LIVE_CHANNEL_ID;
+    env2.ANNOUNCE_CHANNEL_GT3 = 'c-gt3';
+    env2.ANNOUNCE_CHANNEL_GT4 = 'c-gt4';
+    env2.ANNOUNCE_CHANNEL_TRUCK = 'c-truck';
+    const sess = { ...session('green'), class: cls };
+    await syncLivePost(env2, sess, 7_000_000);
+    const url = env2._posts()[0].url;
+    ok(`${label} is timed into its own channel`,
+       url.includes(`/channels/${chan}/`), url);
+    const e = env2._posts()[0].body.embeds[0];
+    ok(`and the message names it ${label}`, e.title.includes(label), e.title);
+    ok(`${label} carries its own colour`, e.color === classColour(cls),
+       `${e.color} vs ${classColour(cls)}`);
+  }
+
+  // The override, for anyone who wants one timing channel for everything.
+  const one = rig();
+  one.LIVE_CHANNEL_ID = 'c-all';
+  one.ANNOUNCE_CHANNEL_TRUCK = 'c-truck';
+  await syncLivePost(one, { ...session('green'), class: 'truck' }, 7_100_000);
+  ok('LIVE_CHANNEL_ID overrides the per-division channel',
+     one._posts()[0].url.includes('/channels/c-all/'), one._posts()[0].url);
+
+  ok('an unknown division still lands somewhere rather than nowhere',
+     liveChannel({ ANNOUNCE_CHANNEL_GT3: 'c-gt3' }, 'formula-e') === 'c-gt3');
+  ok('and with nothing configured there is no channel at all',
+     liveChannel({}, 'gt3') === '');
 }
 
 console.log('\nGUARDS');

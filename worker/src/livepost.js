@@ -13,6 +13,8 @@
  * no timing message, which is the right way round.
  */
 
+import { classLabel, classColour, announceChannel, normClass } from './classes.js';
+
 export const EDIT_EVERY_MS = 30_000;   // 30s floor between edits
 export const TOWER_ROWS = 12;
 
@@ -49,8 +51,10 @@ export function towerEmbed(state, siteUrl) {
   const quali = s.mode === 'quali';
 
   const where = [s.raceName, s.track].filter(Boolean).map(esc).join(' · ');
+  // classLabel rather than upper-casing the raw value, so the division
+  // reads the same here as it does everywhere else the bot names one.
   const head = [
-    (s.class || '').toUpperCase(),
+    s.class ? classLabel(s.class) : '',
     s.round != null && s.round !== '' ? `Round ${esc(s.round)}` : '',
   ].filter(Boolean).join(' · ');
 
@@ -75,7 +79,8 @@ export function towerEmbed(state, siteUrl) {
     url: siteUrl || undefined,
     description: (where ? `**${where}**\n` : '') +
                  `${flag.label}${quali ? ' · Qualifying' : ''}\n\n${body}${more}${note}`,
-    color: over ? 0x19D97C : 0xE8192C,
+    // The division's own colour while it runs, green at the flag.
+    color: over ? 0x19D97C : (s.class ? classColour(s.class) : 0xE8192C),
     footer: { text: over
       ? 'Final classification · full timing on the site'
       : `Updating every ${Math.round(EDIT_EVERY_MS / 1000)}s · full timing on the site` },
@@ -94,6 +99,25 @@ export function visibleSig(state) {
   const rows = (Array.isArray(s.running) ? s.running : []).slice(0, TOWER_ROWS)
     .map(r => [r.name, r.number, r.gap, r.pen, r.out, r.dsq].join('~'));
   return JSON.stringify([s.status, s.mode, s.class, s.round, s.raceName, s.track, s.message, rows]);
+}
+
+/**
+  * Where a session's timing goes.
+  *
+  * The league runs three divisions and each already has its own results
+  * channel, so a GT3 session belongs in the GT3 channel and a Truck
+  * session in the Truck one — the first version sent all three to
+  * whichever channel happened to be configured first, which for this
+  * league meant every Truck race was timed into the GT3 feed.
+  *
+  * LIVE_CHANNEL_ID overrides that for anyone who would rather have all
+  * live timing in one place, and ANNOUNCE_CHANNEL_ID is the last resort.
+  */
+export function liveChannel(env, cls) {
+  return env.LIVE_CHANNEL_ID
+      || announceChannel(env, cls)
+      || env.ANNOUNCE_CHANNEL_ID
+      || '';
 }
 
 const postRow = env => env.DB.prepare(
@@ -120,9 +144,7 @@ async function discord(env, path, method, body) {
  */
 export async function syncLivePost(env, state, now = Date.now()) {
   if (!env.DISCORD_TOKEN) return 'skipped';
-  const channel = env.LIVE_CHANNEL_ID || env.ANNOUNCE_CHANNEL_ID
-               || env.ANNOUNCE_CHANNEL_GT3 || env.ANNOUNCE_CHANNEL_GT4
-               || env.ANNOUNCE_CHANNEL_TRUCK;
+  const channel = liveChannel(env, state && state.class);
   if (!channel) return 'skipped';
 
   const row = (await postRow(env)) || {};

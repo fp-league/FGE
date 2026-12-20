@@ -21,8 +21,9 @@ ANNOUNCE_CHANNEL_ID = ""
 # Where lottery draws are announced. Left empty, results fall through to
 # the GT3 race channel, which is not where anyone looks for them.
 CASINO_CHANNEL_ID = ""
-# Where the live timing message is posted and then edited in place.
-# Falls back to the announce channels when empty.
+# Set this only to force ALL live timing into one channel. Left empty,
+# each division's session is timed into its own ANNOUNCE_CHANNEL_GT3 /
+# _GT4 / _TRUCK channel, which is almost always what you want.
 LIVE_CHANNEL_ID = ""
 
 # Daily backup. 04:10 UTC, which is the middle of the night in the UK and
