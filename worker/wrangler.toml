@@ -21,6 +21,9 @@ ANNOUNCE_CHANNEL_ID = ""
 # Where lottery draws are announced. Left empty, results fall through to
 # the GT3 race channel, which is not where anyone looks for them.
 CASINO_CHANNEL_ID = ""
+# Where the live timing message is posted and then edited in place.
+# Falls back to the announce channels when empty.
+LIVE_CHANNEL_ID = ""
 
 # Daily backup. 04:10 UTC, which is the middle of the night in the UK and
 # nowhere near a race. The Worker only needs its read key for this — the
@@ -29,7 +32,10 @@ CASINO_CHANNEL_ID = ""
 # 04:10 nightly takes the league backup. The hourly one sweeps abandoned
 # games and reprices the betting book; :07 rather than :00 so it is not
 # queued behind everyone else's hourly jobs.
-crons = ["10 4 * * *", "7 * * * *"]
+# Nightly backup, hourly housekeeping, and a minute tick that exists only
+# for the live timing message. The minute one does a single indexed read
+# and stops when no session is running.
+crons = ["10 4 * * *", "7 * * * *", "* * * * *"]
 
 # D1 database. These ids are not secrets - they only identify the resource,
 # and are useless without an API token. Cloudflare's own docs commit them.

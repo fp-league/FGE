@@ -21,6 +21,7 @@ import { openPack, showCollection, showMissing, showCard, showCollectors, grantP
 import { COMMANDS } from './commands.js';
 import { handleAutocomplete } from './autocomplete.js';
 import { runAgent, defer } from './agent.js';
+import { syncLivePost, isLive } from './livepost.js';
 import { startRanked, showLadder, showRankedStats, sweepRanked } from './battle.js';
 import { startDuel, buyTickets, showLottery, sweepDuels, runLotteryDraw }
   from './wagers.js';
@@ -1294,8 +1295,15 @@ async function graphicsRow(env) {
   } catch { return { lower: null, flash: null, battle: null }; }
 }
 
-/** GET /api/live — public. The overlay and the site both read this. */
-async function getLive(request, env) {
+/**
+ * The session as everything else wants it.
+ *
+ * Shared by the public endpoint, the admin write path and the minute
+ * tick, so the Discord message is built from exactly the state the site
+ * is showing rather than from a second reading of the same table.
+ * Returns null when race control has never been set up.
+ */
+async function currentLive(env) {
   let row;
   try {
     row = await env.DB.prepare(
@@ -1304,15 +1312,14 @@ async function getLive(request, env) {
          FROM race_control WHERE id = 'live'`
     ).first();
   } catch {
-    return bad('race control is not set up on this Worker yet', request, env, 503);
+    return null;
   }
-  if (!row) return json({ ok: true, status: 'idle', running: [] }, null, request, env);
+  if (!row) return { status: 'idle', running: [] };
 
   let running = [];
   try { running = JSON.parse(row.running || '[]'); } catch {}
 
-  return json({
-    ok: true,
+  return {
     status: row.status || 'idle',
     mode: row.mode || 'race',          // 'race' | 'quali'
     class: row.class || null,
@@ -1323,8 +1330,19 @@ async function getLive(request, env) {
     lightsOut: row.lights_out || null,
     durationMin: row.duration_min || null,
     running,
-    graphics: await graphicsRow(env),
     updatedAt: row.updated_at || 0,
+  };
+}
+
+/** GET /api/live — public. The overlay and the site both read this. */
+async function getLive(request, env) {
+  const live = await currentLive(env);
+  if (!live) return bad('race control is not set up on this Worker yet', request, env, 503);
+
+  return json({
+    ok: true,
+    ...live,
+    graphics: await graphicsRow(env),
     now: Date.now(),                 // lets clients correct for clock drift
   }, null, request, env);
 }
@@ -1434,6 +1452,20 @@ async function postLive(request, env) {
     Date.now()
   ).run();
 
+  // Push the change to Discord straight away. Throttled inside, so a
+  // race control that saves every few seconds coalesces into an edit
+  // every half minute, and a status change — a red flag, the flag
+  // itself — goes out at once whatever the throttle says.
+  //
+  // Never allowed to fail the save. Race control saving the order is the
+  // job; telling Discord about it is a courtesy, and a Discord outage
+  // must not make the admin panel look broken.
+  try {
+    await syncLivePost(env, await currentLive(env));
+  } catch (err) {
+    console.error('live post failed:', err && err.message || err);
+  }
+
   return await getLive(request, env);
 }
 
@@ -1455,6 +1487,14 @@ async function resetLive(request, env) {
        status='idle', message='', lights_out=NULL, duration_min=NULL,
        running='[]', updated_at=? WHERE id='live'`
   ).bind(Date.now()).run();
+
+  // Close the Discord message too, or it sits there saying LIVE forever.
+  try {
+    await syncLivePost(env, await currentLive(env));
+  } catch (err) {
+    console.error('live post close failed:', err && err.message || err);
+  }
+
   return await getLive(request, env);
 }
 
@@ -1580,10 +1620,32 @@ export default {
    * loop against the bin would be worse than a missed night.
    */
   async scheduled(event, env, ctx) {
-    // Two schedules land here. The nightly one takes the backup; the
-    // hourly one does the small housekeeping. Branching on the cron
-    // string keeps them from running each other's work.
-    const nightly = String(event.cron || '').startsWith('10 4');
+    // Three schedules land here. The nightly one takes the backup, the
+    // hourly one does the small housekeeping, and the minute one exists
+    // only to keep the live timing message from going stale. Branching on
+    // the cron string keeps them from running each other's work.
+    const cron = String(event.cron || '');
+    const nightly = cron.startsWith('10 4');
+    const minute  = cron === '* * * * *';
+
+    // The minute tick. An edit is dropped by the throttle when it arrives
+    // too soon after the last one, and without this that dropped update
+    // would simply never be sent — the message would sit showing an order
+    // from several laps ago while the site had the right one. This is the
+    // catch-up, so the message is never more than about a minute behind.
+    // When nothing is running it costs one indexed read and returns.
+    if (minute) {
+      ctx.waitUntil((async () => {
+        try {
+          const live = await currentLive(env);
+          if (!live || !isLive(live.status)) return;
+          await syncLivePost(env, live);
+        } catch (err) {
+          console.error('live post tick failed:', err && err.message || err);
+        }
+      })());
+      return;
+    }
 
     ctx.waitUntil((async () => {
       if (nightly) {
