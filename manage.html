@@ -2569,9 +2569,11 @@ async function rcPush(patch, quiet) {
         rcState = body;
         rcRenderState();
         if (el) el.textContent = 'live · ' + new Date().toLocaleTimeString();
+        return true;
     } catch (e) {
         if (el) el.textContent = '';
         toast('Race control: ' + (e.message || 'failed'), 'err');
+        return false;
     }
 }
 
@@ -2665,7 +2667,7 @@ function rcApplyMode() {
     if (gridBtn) gridBtn.style.display = quali ? '' : 'none';
 }
 
-function rcLoadSession() {
+async function rcLoadSession() {
     const idx = parseInt(document.getElementById('rcRace').value);
     const race = (d().races || [])[idx];
     if (!race) { toast('Pick a race first','err'); return; }
@@ -2677,7 +2679,7 @@ function rcLoadSession() {
     const mode = document.getElementById('rcMode')?.value === 'quali' ? 'quali' : 'race';
     const mins = parseInt(document.getElementById('rcMinutes')?.value, 10);
 
-    rcPush({
+    const ok = await rcPush({
         class: adminClass.toLowerCase(),
         mode,
         round: race.round || idx + 1,
@@ -2690,6 +2692,18 @@ function rcLoadSession() {
         message: '',
         running: entry,
     });
+    if (!ok) return;          // rcPush has already said what went wrong
+
+    // Every other action that changes the order redraws it itself —
+    // dragging, adding a late driver, marking a retirement — because the
+    // local list is the source and rcPush deliberately leaves it alone so
+    // a reply landing mid-drag cannot yank a row out from under the
+    // pointer. Loading a session is the one place where the order comes
+    // back FROM the server, and it was the one place that never redrew:
+    // the flag went to FORMATION, the toast said 23 drivers, and the
+    // running order sat there saying "No session loaded."
+    rcRenderOrder();
+    rcPopulateAddDriver();
     toast(`${mode === 'quali' ? 'Qualifying' : 'Session'} loaded — ${entry.length} drivers`, 'ok');
 }
 
@@ -6603,7 +6617,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // already cost us one wrong diagnosis. A changed query is a different URL,
   // so a deploy lands the moment the page does. Bump it with every change in
   // ./ocr or ./lib.
-  const BUILD = '2026-11-20a';
+  const BUILD = '2026-12-20b';
   const V = '?v=' + BUILD;
   const [rb, mt, season, watch, pen] = await Promise.all([
     import('./ocr/read-board.js' + V),
