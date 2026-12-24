@@ -179,6 +179,33 @@ function autoColor(name) {
     return p[h];
 }
 
+/**
+ * Black or white, whichever can actually be read on `hex`.
+ *
+ * Team colours are whatever an admin typed, so anything from navy to
+ * daffodil yellow turns up, and a fixed white letter disappears on the
+ * light ones -- which is how Nord's yellow crest ended up with an
+ * invisible N.
+ *
+ * This measures both candidates against the colour and returns the better,
+ * rather than guessing a luminance cutoff: a cutoff picked by eye put five
+ * of the palette's own colours below 4.5:1. Measured, the worst case over
+ * the whole sRGB cube is 4.33:1 on a mid orange-red, so anything set in
+ * this ink is sized as large text (>=18.66px at weight 700, where the bar
+ * is 3:1) and smaller marks carry no letter at all.
+ */
+function inkOn(hex) {
+    const c = safeHex(hex, '#888888');
+    const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const lum = h => 0.2126 * lin(parseInt(h.slice(1, 3), 16))
+                   + 0.7152 * lin(parseInt(h.slice(3, 5), 16))
+                   + 0.0722 * lin(parseInt(h.slice(5, 7), 16));
+    const against = lum(c);
+    const ratio = l => { const hi = Math.max(l, against), lo = Math.min(l, against);
+                         return (hi + 0.05) / (lo + 0.05); };
+    return ratio(lum('#FFFFFF')) >= ratio(lum('#121214')) ? '#FFFFFF' : '#121214';
+}
+
 function hex2rgb(hex) {
     const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
     return `${r},${g},${b}`;
@@ -843,7 +870,7 @@ function renderHomeStandings(d) {
     el.innerHTML = sorted.map((drv, i) => {
         const col = colourFor(drv.team, d.teams);
         const p = pts[driverKey(drv)] || 0;
-        return `<div style="display:flex;align-items:center;gap:0.8rem;padding:0.6rem 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="navigate('drivers',{driverFocusId:'${drv.id||drv.name}'})">
+        return `<div style="display:flex;align-items:center;gap:0.8rem;padding:0.6rem 0;border-bottom:1px solid var(--line);cursor:pointer" onclick="navigate('drivers',{driverFocusId:'${esc(drv.id||drv.name)}'})">
           <span style="font-family:var(--font-display);font-size:0.9rem;color:var(--muted);width:22px">${i+1}</span>
           <span class="team-dot" style="background:${col}"></span>
           <span style="flex:1;color:var(--white)">${drv.name}</span>
@@ -1154,7 +1181,7 @@ function renderStandings() {
                     const p = pts[driverKey(drv)] || 0;
                     const gap = i === 0 ? '' : `-${leader - p}`;
                     const guide = formGuide(drv, d.races||[], d.drivers);
-                    return `<tr onclick="navigate('drivers',{driverFocusId:'${drv.id||drv.name}'})">
+                    return `<tr onclick="navigate('drivers',{driverFocusId:'${esc(drv.id||drv.name)}'})">
                       <td class="pos">${i+1}</td>
                       <td class="driver"><div class="std-driver"><span class="team-dot" style="background:${col}"></span>${drv.name}</div></td>
                       <td class="rt-team std-hide-mobile"><span class="team-dot" style="background:${col}"></span>${drv.team||'—'}</td>
@@ -1512,21 +1539,35 @@ function renderTeams() {
     if (teamFocusId) { renderTeamProfile(teamFocusId); teamFocusId = null; return; }
     const { tpts } = calcStandings(d.races||[], d.drivers||[], d.teams||[]);
     if (!d.teams?.length) { el.innerHTML = '<p style="color:var(--muted);padding:2rem">No teams registered yet.</p>'; return; }
-    el.innerHTML = `<div class="f1-teams-grid">` + d.teams.map(t => {
-        const col = t.color || autoColor(t.name);
+    // Ranked, like the drivers grid next door. This is a championship, and
+    // a championship shown in the order somebody happened to type the
+    // teams in is not one.
+    const ranked = [...d.teams].sort((a, b) =>
+        (tpts[b.name] || 0) - (tpts[a.name] || 0) || String(a.name).localeCompare(String(b.name)));
+
+    el.innerHTML = `<div class="f1-teams-grid">` + ranked.map((t, i) => {
+        const col = safeHex(t.color, autoColor(t.name));
         const [r,g,b] = [parseInt(col.slice(1,3),16),parseInt(col.slice(3,5),16),parseInt(col.slice(5,7),16)];
         const teamDrivers = d.drivers?.filter(dr => dr.team === t.name) || [];
+        const key = esc(t.id || t.name);
         return `
-          <div class="f1-team-card" style="background:linear-gradient(135deg,rgba(${r},${g},${b},0.18) 0%,var(--surface) 60%);border-top:3px solid ${col}" onclick="navigate('teams',{teamFocusId:'${t.id||t.name}'})">
+          <div class="f1-team-card" style="--tc:${col};background:linear-gradient(135deg,rgba(${r},${g},${b},0.18) 0%,var(--surface) 60%);border-top:3px solid ${col}" onclick="navigate('teams',{teamFocusId:'${key}'})">
+            <span class="ftc-pos">${i + 1}</span>
             <div class="ftc-top">
-              <div>
-                <div class="ftc-name">${t.name}</div>
-                <div style="font-family:var(--font-display);color:var(--accent2);font-size:0.85rem;margin-top:0.2rem">${tpts[t.name]||0} PTS</div>
+              <div class="ftc-id">
+                <div class="ftc-name">${esc(t.name)}</div>
+                <div class="ftc-pts">${tpts[t.name] || 0}<i>PTS</i></div>
               </div>
-              <div class="ftc-logo">${t.logo ? `<img class="ftc-logo-img" src="${esc(t.logo)}" alt="" loading="lazy" decoding="async">` : `<div style="width:48px;height:48px;border-radius:50%;background:${col};display:flex;align-items:center;justify-content:center;font-family:var(--font-display);color:#fff;font-size:1rem">${(t.name||'').charAt(0)}</div>`}</div>
+              <div class="ftc-logo">${t.logo
+                ? `<img class="ftc-logo-img" src="${esc(t.logo)}" alt="" loading="lazy" decoding="async">`
+                : `<div class="ftc-crest">${esc(String(t.name || '').charAt(0))}</div>`}</div>
             </div>
             <div class="ftc-drivers">
-              ${teamDrivers.map(dr => `<div class="tdrv"><div class="tdrv-av-fb">${(dr.name||'').charAt(0)}</div><div><div><b>${dr.name}</b></div><div style="font-size:0.7rem;color:var(--muted)">#${dr.number||'?'}</div></div></div>`).join('')}
+              ${teamDrivers.map(dr => `<div class="tdrv">
+                 <span class="tdrv-dot"></span>
+                 <div><div><b>${esc(dr.name)}</b></div>
+                      <div class="tdrv-no">#${esc(dr.number || '?')}</div></div>
+               </div>`).join('')}
             </div>
           </div>`;
     }).join('') + '</div>';

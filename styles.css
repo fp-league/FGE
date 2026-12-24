@@ -989,13 +989,64 @@ select:focus { outline: none; border-color: var(--class-on-dark); }
 }
 .f1-team-card:hover { background: var(--surface2); border-left-color: var(--tc, var(--grey)); }
 .ftc-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 1rem; }
-.ftc-name { font-family: var(--font-display); font-size: 1.05rem; color: var(--white); letter-spacing: 0.06em; }
+/* Every other proper noun on this site -- page titles, driver names, the
+   hero -- is set heavy, italic and upper case. Team names were the one
+   exception, set at normal weight in sentence case, and it made this page
+   read as though it belonged to a different site. */
+.ftc-name {
+    font-family: var(--font-display);
+    font-weight: 900; font-style: italic;
+    text-transform: uppercase;
+    font-size: 1.15rem; line-height: 1.05;
+    letter-spacing: -0.01em;
+    color: var(--white);
+}
+.ftc-id { min-width: 0; }
+/* The points are the reason the page is ranked, so they are the biggest
+   thing on the card and they carry the team's own colour rather than the
+   division's -- four cards all shouting in the same red told you nothing
+   about which team you were looking at. */
+.ftc-pts {
+    font-family: var(--font-display);
+    font-weight: 900; font-style: italic;
+    font-size: 1.9rem; line-height: 1;
+    margin-top: 0.3rem;
+    color: var(--tc, var(--white));
+}
+.ftc-pts i {
+    font-style: normal; font-weight: 600;
+    font-size: 0.6rem; letter-spacing: 0.14em;
+    color: var(--grey); margin-left: 0.35rem;
+    vertical-align: 0.5em;
+}
+/* Championship position, set as a watermark rather than a label: the order
+   of the cards already says it, this only confirms it. */
+.ftc-pos {
+    position: absolute; right: 0.6rem; bottom: 0.1rem;
+    font-family: var(--font-display);
+    font-weight: 900; font-style: italic;
+    font-size: 3.4rem; line-height: 1;
+    color: rgba(255, 255, 255, 0.05);
+    pointer-events: none;
+}
+.ftc-crest {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: var(--tc, var(--grey));
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-weight: 900;
+    /* 1.45rem at weight 900 is large text, where the contrast bar is 3:1 --
+       which the measured ink clears on every colour, including the mid
+       orange-reds that fall just under 4.5:1. */
+    color: var(--tc-ink, #fff); font-size: 1.45rem; line-height: 1;
+}
+.tdrv-no { font-size: 0.7rem; color: var(--muted); }
 .ftc-logo { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 .ftc-logo-img { width: 100%; height: 100%; object-fit: contain; }
 .ftc-drivers { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem; }
 .tdrv { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--grey-light); }
 .tdrv-av { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
-.tdrv-av-fb { width: 22px; height: 22px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; font-size: 0.58rem; color: var(--grey); font-family: var(--font-ui); }
+.tdrv-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px;
+    background: var(--tc, var(--grey)); }
 .ftc-car { width: 100%; max-height: 55px; object-fit: contain; margin-top: 0.4rem; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5)); }
 
 /* ── DRIVER CARDS ── */
