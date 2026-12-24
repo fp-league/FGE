@@ -1467,7 +1467,7 @@ function renderRace() {
         <span class="rp-round">ROUND ${race.round || '?'}</span>
         <h1 class="rp-title">${esc(race.name || 'Race')}</h1>
         <div class="rp-meta">
-          ${race.track ? `<span>📍 ${esc(race.track)}</span>` : ''}
+          ${race.track ? `<span>${esc(race.track)}</span>` : ''}
           ${race.date ? `<span>${fmtDate(race.date)}</span>` : ''}
           ${raceLength(race) ? `<span>${raceLength(race)}</span>` : ''}
           <span>${finished.length} classified${results.length-finished.length ? ` · ${results.length-finished.length} DNF` : ''}</span>
@@ -1511,7 +1511,7 @@ function renderCalendar() {
         const podium = isPast ? (race.results||[]).slice(0,3).map((res,i) => {
             const n = resultName(res, d.drivers);
             const col = colourFor(resolveDriver(res, d.drivers)?.team, d.teams);
-            return `<div class="cp-row"><span class="cp-pos">${ordinal(i+1)}</span><span class="team-dot" style="background:${col}"></span><span class="cp-name">${n}</span></div>`;
+            return `<div class="cp-row"><span class="cp-pos">${ordinal(i+1)}</span><span class="team-dot" style="background:${col}"></span><span class="cp-name">${esc(n)}</span></div>`;
         }).join('') : '';
         return `
           <div class="cal-card ${isNext?'next':''}" onclick="openRaceModal(${idx})">
@@ -1519,8 +1519,8 @@ function renderCalendar() {
               <span class="cal-round">ROUND ${race.round||idx+1}</span>
               ${isNext ? '<span class="cal-next-badge">NEXT</span>' : ''}
             </div>
-            <div class="cal-name">${race.name||'Race'}</div>
-            <div class="cal-track">📍 ${race.track||''}</div>
+            <div class="cal-name">${esc(race.name || 'Race')}</div>
+            <div class="cal-track">${esc(race.track || '')}</div>
             <div class="cal-date-lg">${fmtDate(race.date)}</div>
             ${podium ? `<div class="cal-podium">${podium}</div>` : ''}
             <div class="cal-card-foot"><span class="cal-fmt">${raceLength(race)}</span></div>
@@ -2976,7 +2976,7 @@ function renderLive() {
           <span class="lv-round">ROUND ${esc(String(s.round ?? '?'))}</span>
           ${quali ? '<span class="lv-sess">QUALIFYING</span>' : ''}
           <span class="lv-race">${esc(s.raceName || '')}</span>
-          ${s.track ? `<span class="lv-track">📍 ${esc(s.track)}</span>` : ''}
+          ${s.track ? `<span class="lv-track">${esc(s.track)}</span>` : ''}
         </div>
         <div class="lv-hr">
           ${label ? `<span class="lv-flag">${esc(label)}</span>` : ''}
