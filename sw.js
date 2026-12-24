@@ -1,4 +1,12 @@
-const CACHE = 'fge-v11';
+// Bumped for V4. app.js now reads its config from a block in the head of
+// index.html, so the two files have to come from the same deploy. The
+// fetch handler is network-first for HTML and JS, so an online visitor
+// always gets both fresh -- but a request that times out falls back to
+// whatever is in the cache, and a cached pre-V4 index.html next to a new
+// app.js would leave app.js with no config and the page blank. Changing
+// the name makes activate drop the old cache outright, so there is no
+// stale index.html left to pair with anything.
+const CACHE = 'fge-v12';
 
 // Pre-cache only what every visit uses at every screen size.
 //
