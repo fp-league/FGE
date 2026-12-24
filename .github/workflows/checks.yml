@@ -39,10 +39,11 @@ jobs:
       - run: npm ci
       - run: node tools/boot-css.mjs --check
       - run: node tools/undeclared.mjs
-      # A block centred with auto side margins, then handed a margin
-      # shorthand lower down, silently goes back to full width. Nothing
-      # errors; one element just stops lining up with the rest.
-      - run: node tools/margin-reset.mjs
+      # Two CSS mistakes that render without erroring: a block centred
+      # with auto side margins then handed a margin shorthand lower down,
+      # and a pseudo-element on a <tr>, which becomes an anonymous cell
+      # and shifts every column one place off its header.
+      - run: node tools/css-traps.mjs
 
   worker:
     # A Worker that does not build cannot deploy, and finding that out at

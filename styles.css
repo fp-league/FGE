@@ -1733,16 +1733,26 @@ body.truck-mode .hero-car {
 .standings-table tbody tr { position: relative; }
 
 /* Picking out a row. A timing screen marks the car you are watching with
-   an edge, not by floating the row towards you. */
-.standings-table tbody tr::before {
+   an edge, not by floating the row towards you.
+
+   The edge hangs off the first cell, not off the row. A ::before on a <tr>
+   gets wrapped in an anonymous table cell even when it is absolutely
+   positioned, which adds a seventh column to a six-column row and pushes
+   every real cell one place right -- so POS ended up over the driver
+   names, NAT over the teams, and PTS over the form guide, while the points
+   themselves sat past the last header with no label at all. The table
+   still looked plausible, which is why it shipped. A cell can host the
+   same pseudo-element without inventing a column. */
+.standings-table tbody tr > td:first-child { position: relative; }
+.standings-table tbody tr > td:first-child::before {
     content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
     background: var(--class-color);
     transform: scaleX(0); transform-origin: 0 50%;
     transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
     pointer-events: none;
 }
-.standings-table tbody tr:hover::before,
-.standings-table tbody tr:focus-visible::before { transform: scaleX(1); }
+.standings-table tbody tr:hover > td:first-child::before,
+.standings-table tbody tr:focus-visible > td:first-child::before { transform: scaleX(1); }
 
 /* A figure that is counting holds its width, or the column jitters as
    the digits climb. */
