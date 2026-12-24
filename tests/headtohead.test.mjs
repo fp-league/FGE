@@ -196,5 +196,26 @@ const keyOf = (cd, name) => (cd.drivers.find(d => d.name === name) || {}).id;
   eq(verdict(h), null, 'so there is no verdict to give');
 }
 
+
+// ── average finish ──
+{
+  const cd = season([
+    race(1, ['Ben', 'Harry']),
+    race(2, ['Harry', 'Ben']),
+    race(3, ['Ben', { driver: 'Harry', pos: 'DNF' }]),
+  ]);
+  const h = headToHead(flatten(cd), keyOf(cd, 'Ben'), keyOf(cd, 'Harry'));
+  eq(h.a.avg, (1 + 2 + 1) / 3, 'average finish over the shared races');
+  // Harry retired once. Scoring that as last would drag his average to 2.33
+  // and say more about his car than his pace.
+  eq(h.b.avg, (2 + 1) / 2, 'a retirement is left out of the average, not counted as last');
+}
+{
+  const cd = season([race(1, ['Arda', { driver: 'Ben', pos: 'DNF' }, { driver: 'Harry', pos: 'DNF' }])]);
+  const h = headToHead(flatten(cd), keyOf(cd, 'Ben'), keyOf(cd, 'Harry'));
+  eq(h.a.avg, null, 'a driver who never finished has no average');
+  eq(h.b.avg, null, 'nor does the other');
+}
+
 console.log(`\n${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

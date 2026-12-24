@@ -84,10 +84,10 @@ async function openPage() {
 }
 
 const settle = async w => { for (let i = 0; i < 60; i++) await new Promise(r => setImmediate(r)); return w; };
-const picker = w => [...w.document.querySelectorAll('#h2hA option')].map(o => o.textContent);
+const picker = w => [...w.document.querySelectorAll('[aria-label="First driver"] option')].map(o => o.textContent);
 
 const w = await openPage();
-w.eval("navigate('records')");
+w.eval("navigate('drivers'); toggleCompare();");
 await settle(w);
 
 const gt3list = picker(w);
@@ -96,6 +96,8 @@ ok('and nobody from GT4', !gt3list.some(n => n.startsWith('gt4-')), gt3list.join
 ok('the GT3 archive was fetched', asked.includes('id:gt3-s1'), asked.join(' '));
 
 w.eval("switchClass('GT4')");
+await settle(w);
+w.eval("if (!compareOpen) toggleCompare();");
 await settle(w);
 
 const gt4list = picker(w);

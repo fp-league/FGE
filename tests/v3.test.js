@@ -51,6 +51,13 @@ async function boot(opts={}) {
   });
   const w = dom.window;
   await new Promise(r=>w.addEventListener('load',r));
+  // index.html hands these to the page from a <script type="module">,
+  // which jsdom does not run; the page is what is under test.
+  w.h2h = await import('../lib/headtohead.js');
+  w.perms = await import('../lib/permutations.js');
+  const season = await import('../lib/season.js');
+  w.seasonSummary = season.seasonSummary; w.seasonFinale = season.seasonFinale;
+  w.seasonRecords = season.records;       w.careerTotals = season.careerTotals;
   const s = w.document.createElement('script'); s.textContent = read('app.js');
   w.document.body.appendChild(s);
   w.document.dispatchEvent(new w.Event('DOMContentLoaded'));

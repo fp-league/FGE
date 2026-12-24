@@ -615,6 +615,11 @@ body {
   if (document.getElementById('records')?.classList.contains('active')) {
     try { renderRecords(); } catch (e) {}
   }
+  // The driver comparison needs lib/headtohead.js, so if it is already on
+  // screen it drew without one and is showing a placeholder.
+  if (document.getElementById('drivers')?.classList.contains('active')) {
+    try { renderDrivers(); } catch (e) {}
+  }
   try { syncRecordsNav(); } catch (e) {}
   // app.js renders the standings before this module lands, and the
   // permutations need it — so redraw once it is here.

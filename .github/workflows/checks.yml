@@ -39,6 +39,10 @@ jobs:
       - run: npm ci
       - run: node tools/boot-css.mjs --check
       - run: node tools/undeclared.mjs
+      # A block centred with auto side margins, then handed a margin
+      # shorthand lower down, silently goes back to full width. Nothing
+      # errors; one element just stops lining up with the rest.
+      - run: node tools/margin-reset.mjs
 
   worker:
     # A Worker that does not build cannot deploy, and finding that out at
