@@ -604,7 +604,9 @@ body {
   // worse than no records page.
   import { seasonSummary, seasonFinale, records, careerTotals } from './lib/season.js';
   import * as perms from './lib/permutations.js';
+  import * as h2h from './lib/headtohead.js';
   window.perms = perms;
+  window.h2h = h2h;
   window.seasonSummary = seasonSummary;
   window.seasonFinale = seasonFinale;
   window.seasonRecords = records;

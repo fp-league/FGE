@@ -424,6 +424,9 @@ function switchClass(cls) {
         ?.classList.toggle('active', classKey(cls) === k));
     // Tallies are per class, so the cached one is wrong now.
     dotdData = null; dotdLoaded = false;
+    // So are the archived seasons behind head to head. Leaving them would
+    // compare two GT4 drivers over GT3's back catalogue.
+    h2hFull = null; h2hA = ''; h2hB = '';
     renderCurrentPage();
 }
 
@@ -2552,10 +2555,154 @@ function syncRecordsNav() {
     li.style.display = (past || scored) ? '' : 'none';
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// HEAD TO HEAD
+//
+// The listing on /api/archive carries only each season's summary, which is
+// totals — it cannot answer "who finished ahead at Florida", because that
+// needs the finishing order. The full records are in KV behind
+// ?id=, so this fetches them, but only when somebody actually opens the
+// comparison. Loading every season ever run to draw a page that mostly
+// shows league tables would be paying for this feature on every visit.
+// ─────────────────────────────────────────────────────────────────────────
+
+let h2hFull = null;        // null = not fetched, [] = none, [...] = records
+let h2hLoading = false;
+let h2hA = '', h2hB = '';
+
+async function loadH2H() {
+    if (h2hFull || h2hLoading) return;
+    h2hLoading = true;
+    try {
+        if (archiveSeasons === null) await loadArchive();
+        const mine = (archiveSeasons || []).filter(a => a.class === currentClass.toLowerCase());
+        const base = API_BASE.replace(/\/+$/, '');
+        // Oldest first, so a streak counts back from the most recent race.
+        const ordered = mine.slice().sort((a, b) => (a.ended_at || 0) - (b.ended_at || 0));
+        const got = await Promise.all(ordered.map(async a => {
+            try {
+                const res = await fetch(`${base}/api/archive?id=${encodeURIComponent(a.id)}`);
+                const rec = await res.json();
+                return rec && rec.races ? { name: a.name, record: rec } : null;
+            } catch (e) { return null; }
+        }));
+        h2hFull = got.filter(Boolean);
+    } catch (e) {
+        h2hFull = [];
+    }
+    h2hLoading = false;
+    if (document.getElementById('records')?.classList.contains('active')) renderRecords();
+}
+
+/** Every race that counts, oldest first, with the running season last. */
+function h2hRows() {
+    if (!window.h2h) return [];
+    const past = (h2hFull || []).flatMap(s => window.h2h.flatten(s.record, s.name));
+    const d = cls();
+    const live = window.h2h.flatten(d, d.seasonName || 'This season');
+    return past.concat(live);
+}
+
+function h2hBlock() {
+    if (!window.h2h) return '';
+    const rows = h2hRows();
+    const roster = window.h2h.rosterOf(rows);
+    if (roster.length < 2) return '';
+
+    // Default to the two who have raced most — the pair most likely to have
+    // a record worth looking at, and it means the block is never empty on
+    // arrival.
+    if (!roster.some(r => r.key === h2hA)) h2hA = roster[0].key;
+    if (!roster.some(r => r.key === h2hB) || h2hB === h2hA) {
+        h2hB = (roster.find(r => r.key !== h2hA) || {}).key || '';
+    }
+
+    const opts = (sel) => roster.map(r =>
+        `<option value="${esc(r.key)}"${r.key === sel ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+
+    const h = window.h2h.headToHead(rows, h2hA, h2hB);
+    const v = window.h2h.verdict(h);
+    const pending = h2hFull === null || h2hLoading;
+
+    const body = !h.shared
+        ? `<p class="h2h-none">${pending
+              ? 'Looking through the archive…'
+              : `${esc(h.a.name)} and ${esc(h.b.name)} have never been in the same race.`}</p>`
+        : `
+        <div class="h2h-score">
+            <div class="h2h-side${v && v.lead === 'a' ? ' up' : ''}">
+                <span class="h2h-name">${esc(h.a.name)}</span>
+                <span class="h2h-num">${h.a.ahead}</span>
+            </div>
+            <span class="h2h-v">V</span>
+            <div class="h2h-side${v && v.lead === 'b' ? ' up' : ''}">
+                <span class="h2h-num">${h.b.ahead}</span>
+                <span class="h2h-name">${esc(h.b.name)}</span>
+            </div>
+        </div>
+        <p class="h2h-sub">${esc(v ? v.text : '')} over
+           ${h.shared} race${h.shared !== 1 ? 's' : ''} together${
+             h.streak && h.streak.n > 1
+               ? ` · ${esc(h.streak.who === 'a' ? h.a.name : h.b.name)} the last ${h.streak.n}`
+               : ''}${
+             h.bothOut ? ` · ${h.bothOut} neither finished` : ''}</p>
+
+        <table class="h2h-table">
+          <tbody>
+            ${[['Wins', 'wins'], ['Podiums', 'podiums'], ['Points', 'points'], ['Retirements', 'dnfs']]
+              .map(([label, f]) => `<tr>
+                <td class="${h.a[f] > h.b[f] ? 'up' : ''}">${h.a[f]}</td>
+                <th>${label}</th>
+                <td class="${h.b[f] > h.a[f] ? 'up' : ''}">${h.b[f]}</td>
+              </tr>`).join('')}
+            <tr>
+              <td class="${h.a.best != null && (h.b.best == null || h.a.best < h.b.best) ? 'up' : ''}">${h.a.best == null ? '—' : 'P' + h.a.best}</td>
+              <th>Best</th>
+              <td class="${h.b.best != null && (h.a.best == null || h.b.best < h.a.best) ? 'up' : ''}">${h.b.best == null ? '—' : 'P' + h.b.best}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ol class="h2h-races">
+          ${h.races.slice().reverse().map(r => {
+            const cell = (p, win) =>
+              `<span class="h2h-pos${win ? ' win' : ''}${p === 'DNF' ? ' out' : ''}">${p === 'DNF' ? 'DNF' : 'P' + p}</span>`;
+            return `<li>
+              ${cell(r.a, r.winner === 'a')}
+              <span class="h2h-race"><b>${esc(r.name)}</b><i>${esc(r.season)}</i></span>
+              ${cell(r.b, r.winner === 'b')}
+            </li>`;
+          }).join('')}
+        </ol>
+        ${pending ? '<p class="h2h-none">Still loading earlier seasons…</p>' : ''}`;
+
+    return `
+      <div class="section-head"><h2>HEAD TO HEAD</h2></div>
+      <div class="h2h">
+        <div class="h2h-pick">
+          <select id="h2hA" aria-label="First driver" onchange="h2hPick('a', this.value)">${opts(h2hA)}</select>
+          <button type="button" class="h2h-swap" onclick="h2hSwap()" aria-label="Swap the two drivers">⇄</button>
+          <select id="h2hB" aria-label="Second driver" onchange="h2hPick('b', this.value)">${opts(h2hB)}</select>
+        </div>
+        ${body}
+      </div>`;
+}
+
+function h2hPick(side, key) {
+    // Picking the driver who is already on the other side would compare
+    // somebody with themselves, so the two swap instead.
+    if (side === 'a') { if (key === h2hB) h2hB = h2hA; h2hA = key; }
+    else              { if (key === h2hA) h2hA = h2hB; h2hB = key; }
+    renderRecords();
+}
+
+function h2hSwap() { const t = h2hA; h2hA = h2hB; h2hB = t; renderRecords(); }
+
 function renderRecords() {
     const el = document.getElementById('recordsContent');
     if (!el) return;
     if (archiveSeasons === null) { loadArchive(); }
+    if (h2hFull === null && !h2hLoading && API_BASE) { loadH2H(); }
 
     const d = cls();
     const klass = currentClass.toLowerCase();
@@ -2619,6 +2766,8 @@ function renderRecords() {
            ? `, plus the one still running` : ''}.</p>
 
       ${champs}
+
+      ${h2hBlock()}
 
       <div class="section-head"><h2>ALL TIME</h2></div>
       <div class="rec-grid">
