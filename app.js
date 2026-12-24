@@ -2,13 +2,20 @@
 'use strict';
 
 // ── CONFIG ──────────────────────────────────────────────
-const BIN_ID      = '6ada83fdac6210605a4a3a74';
+// Defined in the head of index.html, not here, because the head starts the
+// league-record fetch before this file has finished downloading and needs
+// the values to do it. One copy, so the two cannot drift apart.
+//
+// There is deliberately no fallback: if the head block is missing, this
+// throws on load and the page fails loudly, rather than quietly falling
+// back to a second copy of the id that nobody remembers to keep in step.
+const BIN_ID      = window.FGE.BIN_ID;
 // Read-only key. The public site never writes, so the master (read/write)
-// key must never appear in this file — it was here unused and is now gone.
-const ACCESS_KEY  = '$2a$10$G0A4V5Q7TOSTCAm/D4oskenfMyJjU.5SXbAVK5kdCNIkmelTS/.be';
-const BIN_URL     = `https://api.jsonbin.io/v3/b/${BIN_ID}`;
+// key must never appear in the repo.
+const ACCESS_KEY  = window.FGE.ACCESS_KEY;
+const BIN_URL     = window.FGE.BIN_URL;
 // Worker that holds the state a static site can't: race control / live timing.
-const API_BASE    = 'https://fge-api.benjaminjameswestley.workers.dev';
+const API_BASE    = window.FGE.API_BASE;
 
 // ── DIVISIONS ────────────────────────────────────────────
 // Every division the league runs, in the order they appear in the
@@ -600,10 +607,14 @@ function maybePlayFinale(cls, data) {
 // ── FETCH DATA ──────────────────────────────────────────
 async function fetchData() {
     try {
-        const r = await fetch(`${BIN_URL}/latest`, {
-            headers: { 'X-Access-Key': ACCESS_KEY }
-        });
-        const json = await r.json();
+        // The head started this request before this file had finished
+        // downloading, so by the time init() gets here it is usually
+        // already in hand. Falling back to a fresh request keeps the
+        // function honest on its own, and covers a re-fetch later.
+        const json = (window.FGE_BOOT && await window.FGE_BOOT)
+            || await (await fetch(`${BIN_URL}/latest`,
+                     { headers: { 'X-Access-Key': ACCESS_KEY } })).json();
+        if (!json || !json.record) throw new Error('no record in the response');
         rawData = json.record;
     } catch(e) {
         console.error('FGE data fetch error', e);
