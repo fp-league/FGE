@@ -2794,3 +2794,29 @@ textarea:focus-visible,
 .h2h-pos.win { color: var(--class-on-dark); font-weight: 700; }
 .h2h-pos.out { color: #8A8A92; font-style: italic; }
 }
+
+/* ── COPY LINK ────────────────────────────────────────────
+   Sits beside the back button on anything with an address worth sending:
+   a driver, a team, a round. The address bar is hidden on most phones,
+   so without this the URLs the routing work created are unreachable to
+   the people most likely to share one. */
+.dp-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+.copy-link {
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    padding: 0.45rem 0.8rem;
+    white-space: nowrap;
+}
+/* Confirmation is the button itself changing, not a toast: the thing you
+   pressed is where you are already looking. */
+.copy-link.copied {
+    border-color: var(--class-on-dark);
+    color: var(--class-on-dark);
+}
+

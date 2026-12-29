@@ -766,6 +766,55 @@ function applyRoute(r) {
     } finally { suppressPush = was; }
 }
 
+/**
+ * Copy this page's address.
+ *
+ * Every page has one now, which is the whole point of the routing work,
+ * but a URL nobody can get at is a URL nobody shares. On a phone the
+ * address bar is often hidden entirely, and asking someone to find it,
+ * select it and copy it is asking them not to bother.
+ */
+function copyLink(btn) {
+    const url = location.href;
+    const done = (text) => {
+        if (!btn) return;
+        const had = btn.getAttribute('data-label') || btn.textContent;
+        btn.setAttribute('data-label', had);
+        btn.textContent = text;
+        btn.classList.add('copied');
+        clearTimeout(btn._t);
+        btn._t = setTimeout(() => {
+            btn.textContent = btn.getAttribute('data-label') || 'COPY LINK';
+            btn.classList.remove('copied');
+        }, 1600);
+    };
+    // The clipboard API needs a secure context and a permission that can
+    // be refused, so there is a fallback and then an honest failure --
+    // better than a button that silently does nothing.
+    const legacy = () => {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = url;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+            document.body.appendChild(ta);
+            ta.select();
+            const won = document.execCommand && document.execCommand('copy');
+            document.body.removeChild(ta);
+            done(won ? 'COPIED' : 'PRESS CTRL+C');
+        } catch (e) { done('COPY FAILED'); }
+    };
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(() => done('COPIED'), legacy);
+        } else legacy();
+    } catch (e) { legacy(); }
+}
+
+/** The button itself, so every page spells it the same way. */
+const linkButton = () =>
+    `<button type="button" class="btn btn-secondary copy-link" onclick="copyLink(this)">COPY LINK</button>`;
+
 // Titles and descriptions, per page.
 //
 // Every page shared the one title from index.html, so thirteen different
@@ -1735,7 +1784,10 @@ function renderRace() {
     const dotdName = dotdKey ? (d.drivers||[]).find(x=>driverKey(x)===dotdKey)?.name || race.dotdWinner : '';
 
     el.innerHTML = `
-      <button class="btn btn-secondary dp-back" onclick="navigate('results')">&larr; ALL RESULTS</button>
+      <div class="dp-bar">
+        <button class="btn btn-secondary dp-back" onclick="navigate('results')">&larr; ALL RESULTS</button>
+        ${linkButton()}
+      </div>
 
       <div class="rp-head">
         <span class="rp-round">ROUND ${race.round || '?'}</span>
@@ -1856,7 +1908,7 @@ function renderTeamProfile(id) {
     const col = t.color || autoColor(t.name);
     const teamDrivers = d.drivers?.filter(dr => dr.team === t.name) || [];
     el.innerHTML = `
-      <button class="btn btn-secondary" style="margin-bottom:1rem" onclick="navigate('teams')">← Back to Teams</button>
+      <button class="btn btn-secondary" style="margin-bottom:1rem" onclick="navigate('teams')">← Back to Teams</button>${linkButton()}
       <div style="background:linear-gradient(135deg,rgba(${parseInt(col.slice(1,3),16)},${parseInt(col.slice(3,5),16)},${parseInt(col.slice(5,7),16)},0.15) 0%,var(--surface) 100%);border:1px solid var(--line);border-top:4px solid ${col};border-radius:4px;padding:2rem;margin-bottom:1.5rem">
         <div style="font-family:var(--font-display);font-size:1.8rem;color:var(--white);letter-spacing:0.08em">${t.name}</div>
         <div style="font-family:var(--font-display);color:var(--accent2);font-size:1.1rem;margin-top:0.3rem">${tpts[t.name]||0} POINTS</div>
@@ -2100,7 +2152,10 @@ function renderDriverProfile(id) {
     }, null);
 
     el.innerHTML = `
-      <button class="btn btn-secondary dp-back" onclick="navigate('drivers')">&larr; ALL DRIVERS</button>
+      <div class="dp-bar">
+        <button class="btn btn-secondary dp-back" onclick="navigate('drivers')">&larr; ALL DRIVERS</button>
+        ${linkButton()}
+      </div>
 
       <div class="dp" style="--tc:${col};--tc-rgb:${r},${g},${b}">
         <div class="dp-hero">
