@@ -90,6 +90,19 @@ body { background:var(--page-bg); color:var(--off); font-family:'Segoe UI',Arial
 /* ── MAIN ── */
 .adm-main { padding:2rem 1.5rem; min-width:0; }
 .adm-section { display:none; }
+/* Traffic */
+.st-top { display:flex; gap:1.4rem; flex-wrap:wrap; margin-bottom:0.8rem; }
+.st-kpi b { display:block; font-size:1.8rem; line-height:1; font-weight:800; }
+.st-kpi i { font-style:normal; font-size:0.68rem; letter-spacing:0.12em; text-transform:uppercase; opacity:0.6; }
+/* Days with no traffic are drawn as short bars rather than left out: a
+   chart that closes the gaps turns a quiet week into a trend. */
+.st-spark { display:flex; align-items:flex-end; gap:2px; height:50px; margin:0.6rem 0; }
+.st-bar { flex:1 1 0; min-width:2px; background:currentColor; opacity:0.45; border-radius:1px; }
+.st-h { font-size:0.7rem; letter-spacing:0.12em; margin:1.2rem 0 0.4rem; opacity:0.6; }
+.st-table { width:100%; border-collapse:collapse; font-size:0.84rem; }
+.st-table td { padding:0.3rem 0; border-bottom:1px solid rgba(128,128,128,0.18); }
+.st-table td:first-child { word-break:break-all; }
+.st-n { text-align:right; width:5rem; font-variant-numeric:tabular-nums; }
 .adm-section.active { display:block; }
 
 /* ── SECTION HEAD ── */
@@ -440,6 +453,7 @@ textarea { resize:vertical; min-height:80px; }
       <button class="snav-item"       onclick="showSec('signups')"><span class="snav-icon">📝</span>Signups</button>
       <button class="snav-item"       onclick="showSec('availability')"><span class="snav-icon">✅</span>Available</button>
       <button class="snav-item"       onclick="showSec('stewards')"><span class="snav-icon">⚖️</span>Stewards</button>
+      <button class="snav-item"       onclick="showSec('traffic')"><span class="snav-icon">📈</span>Traffic</button>
       <button class="snav-item"       onclick="showSec('season')"><span class="snav-icon">⚙️</span>Season</button>
     </aside>
 
@@ -1416,6 +1430,31 @@ textarea { resize:vertical; min-height:80px; }
       </div>
 
       <!-- SIGNUPS -->
+      <!-- TRAFFIC -->
+      <div class="adm-section" id="sec-traffic">
+        <div class="sec-head"><h2>TRAFFIC</h2></div>
+        <div class="form-card">
+          <h3>WHAT PEOPLE LOOK AT</h3>
+          <p class="bk-note">Counted on our own Worker, not by anyone else. No cookie, no
+             identifier, no address, no browser string — a visit is a path, a day and which
+             site sent it. That is why there is no consent banner on the site and no unique
+             visitor number here: a session is one browser tab since it was opened, which is
+             the most this can honestly claim to count.</p>
+          <div class="form-actions">
+            <label class="fg-lab" for="stDays">PERIOD</label>
+            <select id="stDays" onchange="loadStats(true)">
+              <option value="7">Last 7 days</option>
+              <option value="14" selected>Last 14 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+            <button class="btn btn-ghost" onclick="loadStats(true)">REFRESH</button>
+            <span class="img-size" id="stStatus"></span>
+          </div>
+          <div id="stOut" style="margin-top:1rem"></div>
+        </div>
+      </div>
+
       <div class="adm-section" id="sec-signups">
         <div class="sec-head"><h2>SIGNUPS</h2></div>
         <div class="form-card">
@@ -1805,6 +1844,7 @@ function refreshSec() {
         case 'cards': renderCardsAdmin(); break;
         case 'economy': if (!econ) loadEcon(); else renderEconomy(); break;
         case 'signups': if (!signups) loadSignups(true); else renderSignups(); break;
+        case 'traffic': if (!stats) loadStats(true); else renderStats(); break;
         case 'availability': avPopulateRaces(); renderAvailability(); break;
         case 'stewards': renderStewards(); break;
         case 'season':  document.getElementById('seasonName').value = d().seasonName||'Season 1'; renderFviPanel(); renderPointsEditor(); renderStorageMeter(); if (!backups) loadBackups(true); else renderBackups(); if (!archives) loadArchives(true); else renderArchives(); seasonDefaults(); break;
@@ -6046,6 +6086,77 @@ function raceLength(r) {
 
 
 // ── SIGNUPS ───────────────────────────────────────────────
+/**
+ * Traffic.
+ *
+ * The site measured nothing until now, so which page is worth the work
+ * and whether anyone reaches signup were both guesses. The numbers come
+ * from our own Worker; see worker/src/visits.js for what is and is not
+ * recorded.
+ */
+let stats = null;
+
+async function loadStats(force) {
+    if (stats && !force) return renderStats();
+    const out = document.getElementById('stOut');
+    const note = document.getElementById('stStatus');
+    const days = Number((document.getElementById('stDays') || {}).value) || 14;
+    if (note) note.textContent = 'Loading…';
+    try {
+        const r = await fetch(`${API_BASE}/api/stats?days=${days}`, { headers: ADMIN_TOKEN ? { 'X-Admin-Token': ADMIN_TOKEN } : {} });
+        const body = await r.json();
+        if (!r.ok || !body.ok) throw new Error(body.error || `HTTP ${r.status}`);
+        stats = body;
+        if (note) note.textContent = '';
+        renderStats();
+    } catch (e) {
+        stats = null;
+        if (note) note.textContent = '';
+        if (out) out.innerHTML = `<p class="bk-note">Could not load traffic: ${esc(e.message || 'unknown')}</p>`;
+    }
+}
+
+function renderStats() {
+    const out = document.getElementById('stOut');
+    if (!out || !stats) return;
+    const s = stats;
+    if (!s.views) {
+        out.innerHTML = `<p class="bk-note">Nothing counted in the last ${s.days} days.
+            If the site has had visitors in that time, the Worker is not receiving
+            them — check that the site and this panel point at the same Worker.</p>`;
+        return;
+    }
+    const rows = (list, key, label) => !list.length ? '' : `
+        <h4 class="st-h">${label}</h4>
+        <table class="st-table"><tbody>
+          ${list.map(r => `<tr><td>${esc(String(r[key] || '—'))}</td>
+                               <td class="st-n">${Number(r.views) || 0}</td></tr>`).join('')}
+        </tbody></table>`;
+
+    // A sparkline over the period, drawn from the daily rows. Days with
+    // no traffic are real days and are drawn as gaps, not skipped -- a
+    // chart that silently closes them up turns a quiet week into a trend.
+    const days = s.byDay || [];
+    const peak = Math.max(1, ...days.map(d => Number(d.views) || 0));
+    const bars = days.map(d => {
+        const v = Number(d.views) || 0;
+        return `<span class="st-bar" style="height:${Math.round(6 + 44 * v / peak)}px"
+                      title="${esc(d.day)}: ${v}"></span>`;
+    }).join('');
+
+    out.innerHTML = `
+      <div class="st-top">
+        <div class="st-kpi"><b>${s.views}</b><i>views</i></div>
+        <div class="st-kpi"><b>${s.sessions}</b><i>sessions</i></div>
+        <div class="st-kpi"><b>${days.length}</b><i>days with traffic</i></div>
+      </div>
+      <div class="st-spark">${bars}</div>
+      <p class="bk-note">${esc(s.from)} onwards.</p>
+      ${rows(s.byPath || [], 'path', 'MOST LOOKED AT')}
+      ${rows(s.byRef || [], 'ref', 'WHERE THEY CAME FROM')}
+      ${rows(s.byClass || [], 'cls', 'BY DIVISION')}`;
+}
+
 let signups = null;
 
 async function loadSignups(quiet) {

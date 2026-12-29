@@ -15,6 +15,7 @@
  */
 
 import { verifyRequest, handleCommand, buildResults } from './discord.js';
+import { recordView, viewStats, sweepViews } from './visits.js';
 import { CLASSES, normClass, classLabel, announceChannel } from './classes.js';
 import { openPack, showCollection, showMissing, showCard, showCollectors, grantPacks, CARD_VIEWS,
          loadRarities, giveCard, grantPackType, fullSet } from './cards.js';
@@ -1656,6 +1657,15 @@ export default {
         } catch (err) {
           console.error('backup failed:', err && err.message || err);
         }
+        // Page views are kept for a rolling window. Nothing here needs
+        // last year's traffic, and an unbounded table on the free tier
+        // is a problem that arrives without warning.
+        try {
+          const gone = await sweepViews(env);
+          if (gone) console.log(`page_view: dropped ${gone} rows past the window`);
+        } catch (err) {
+          console.error('page_view sweep failed:', err && err.message || err);
+        }
         return;
       }
 
@@ -1864,6 +1874,31 @@ export default {
 
       if (pathname === '/api/archive') {
         return await handleArchive(request, env);
+      }
+
+      // One page view. Posted with sendBeacon, so the page never waits
+      // for it and never sees the answer -- which is why it always
+      // answers 204 and never an error: a failure here must not show up
+      // as a console error on a visitor's screen.
+      if (pathname === '/api/hit' && request.method === 'POST') {
+        try {
+          const body = await request.json();
+          await recordView(env, body);
+        } catch (e) { /* a bad beacon is not worth a word */ }
+        return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+      }
+
+      // Reading them is admin-only: it is the league's data, and a public
+      // endpoint that scans the table is a free way to load the database.
+      if (pathname === '/api/stats' && request.method === 'GET') {
+        // Same check the rest of the admin endpoints use: a token when
+        // one is configured, open when none is.
+        if (env.ADMIN_TOKEN &&
+            (request.headers.get('X-Admin-Token') || '') !== env.ADMIN_TOKEN) {
+          return bad('not authorised', request, env, 401);
+        }
+        const days = Number(new URL(request.url).searchParams.get('days')) || 14;
+        return json(await viewStats(env, days), {}, request, env);
       }
 
       if (pathname === '/api/signup') {

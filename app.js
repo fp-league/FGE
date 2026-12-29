@@ -465,6 +465,7 @@ function switchClass(cls) {
     syncUrl(false);
     syncNavHrefs();
     syncMeta();
+    countView();
 }
 
 // ── END OF SEASON ───────────────────────────────────────
@@ -814,6 +815,54 @@ function copyLink(btn) {
 /** The button itself, so every page spells it the same way. */
 const linkButton = () =>
     `<button type="button" class="btn btn-secondary copy-link" onclick="copyLink(this)">COPY LINK</button>`;
+
+/**
+ * Tell the Worker which page was opened.
+ *
+ * Nothing measured anything before this, so which pages are worth the
+ * work, and whether anyone ever reaches signup, were both guesses.
+ *
+ * sendBeacon rather than fetch: it is queued by the browser and survives
+ * the page being closed, it cannot block a render, and it carries no
+ * cookies. The Worker answers 204 whatever happens, so a visitor never
+ * sees a console error because a count failed.
+ *
+ * Nothing identifying is sent. No id, no cookie, no storage that
+ * outlives the tab -- `entry` marks the first view in this tab, which
+ * makes a session countable without making a person trackable.
+ */
+let hitSent = '';
+function countView() {
+    if (!API_BASE) return;
+    const path = location.pathname;
+    // Re-rendering the same page is not a second view. navigate() runs on
+    // a class switch and on a poll, and without this the busiest pages
+    // would look busiest because they redraw most.
+    if (path === hitSent) return;
+    hitSent = path;
+
+    let entry = 0;
+    try {
+        if (!sessionStorage.getItem('fge_seen')) {
+            sessionStorage.setItem('fge_seen', '1');
+            entry = 1;
+        }
+    } catch (e) { /* private mode: it just never counts as an entry */ }
+
+    try {
+        const body = JSON.stringify({
+            path, page: currentPage, cls: classKey(currentClass),
+            ref: document.referrer || '', entry,
+        });
+        const url = `${API_BASE}/api/hit`;
+        if (navigator.sendBeacon) {
+            navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
+        } else {
+            fetch(url, { method: 'POST', body, keepalive: true,
+                         headers: { 'Content-Type': 'application/json' } }).catch(() => {});
+        }
+    } catch (e) { /* never let counting break the page */ }
+}
 
 // Titles and descriptions, per page.
 //
