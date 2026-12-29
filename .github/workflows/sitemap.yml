@@ -1,0 +1,72 @@
+# Keep sitemap.xml in step with the league.
+#
+# The sitemap lists a page per driver, team and finished round, and those
+# change when a race is saved through the admin panel — which writes to
+# JSONBin and touches no code. A sitemap regenerated on push would
+# therefore be regenerated at exactly the wrong times: never after a race,
+# and pointlessly after a CSS change.
+#
+# So this runs on a schedule instead, an hour after most rounds are done,
+# and commits only when the URLs have actually changed. It can also be run
+# by hand from the Actions tab after an unusual change, like a driver
+# joining mid-season.
+name: sitemap
+
+on:
+  schedule:
+    # 23:10 UTC daily. Not on the hour: scheduled jobs queue there.
+    - cron: '10 23 * * *'
+  workflow_dispatch:
+
+# The job commits to the repository, so it needs write access. Nothing
+# else here does, which is why it is set on the job and not the workflow.
+permissions:
+  contents: write
+
+concurrency:
+  group: sitemap
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Rebuild from the league record
+        run: node tools/sitemap.mjs
+
+      # The generator prints a warning and writes the static pages if
+      # JSONBin cannot be reached, so a bad day at a third party does not
+      # fail this job. It would, though, quietly shrink the sitemap to one
+      # URL and commit that — so a result that lost most of its URLs is
+      # treated as a failed fetch and thrown away.
+      - name: Refuse a sitemap that lost its pages
+        run: |
+          now=$(grep -c '<loc>' sitemap.xml)
+          was=$(git show HEAD:sitemap.xml | grep -c '<loc>' || echo 0)
+          echo "urls: $was -> $now"
+          if [ "$was" -gt 5 ] && [ "$now" -lt $((was / 2)) ]; then
+            echo "::error::sitemap dropped from $was to $now urls - treating as a failed fetch"
+            git checkout -- sitemap.xml
+            exit 1
+          fi
+
+      - name: Commit it if the URLs moved
+        run: |
+          if git diff --quiet -- sitemap.xml; then
+            echo "no change"; exit 0
+          fi
+          # lastmod moves with the clock, so a diff of dates alone is not
+          # worth a commit in the history every single night.
+          if [ -z "$(git diff -U0 -- sitemap.xml | grep '^[+-] *<loc>' || true)" ]; then
+            echo "only timestamps moved"; git checkout -- sitemap.xml; exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sitemap.xml
+          git commit -m "Rebuild sitemap.xml from the league record"
+          git push
