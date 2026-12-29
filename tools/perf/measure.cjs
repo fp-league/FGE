@@ -30,7 +30,7 @@ const RECORD={gt3:cls(),gt4:cls(),truck:cls()};
   await p.route('**/*.workers.dev/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{}'}));
 
   const t0 = Date.now();
-  await p.goto('http://localhost:8791/index.html', { waitUntil: 'load' });
+  await p.goto('http://localhost:8791/FGE/', { waitUntil: 'load' });
   const loadMs = Date.now() - t0;
   const paint = await p.evaluate(() => {
     const e = performance.getEntriesByType('paint');

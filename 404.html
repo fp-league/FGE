@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FGE</title>
+<meta name="robots" content="noindex">
+<style>html{background:#0B0B0E}</style>
+<script>
+/*
+ * GitHub Pages serves static files, and /FGE/gt3/standings is not one, so
+ * every deep link lands here instead of on the site.
+ *
+ * This hands the path the visitor asked for back to the app: redirect to
+ * the site root with the route in ?p=, and startRouting() in app.js puts
+ * it back in the address bar before anything is drawn. The visitor sees
+ * the URL they typed.
+ *
+ * replace(), not assign(): the 404 must not sit in the history, or Back
+ * from the first page bounces through it and lands here again.
+ *
+ * ROOT has to match <base href> in index.html.
+ */
+(function () {
+  var ROOT = '/FGE/';
+  var p = location.pathname;
+  var route = p.indexOf(ROOT) === 0 ? p.slice(ROOT.length) : p.replace(/^\/+/, '');
+  location.replace(ROOT + '?p=' + encodeURIComponent(route) + location.search.replace('?', '&') + location.hash);
+}());
+</script>
+</head>
+<body><noscript><p style="color:#F2F2F5;font-family:sans-serif;padding:2rem">
+This page needs JavaScript. <a href="/FGE/" style="color:#FF2240">Go to FGE</a>.</p></noscript></body>
+</html>

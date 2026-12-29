@@ -43,6 +43,11 @@
          The config lives here rather than in app.js because this is now the
          first thing that needs it, and one copy cannot drift from another.
          The key is read-only; the site never writes. -->
+    <!-- Every asset on this page is referenced relatively. With routes like
+         /FGE/gt3/standings in the address bar, the browser would otherwise
+         resolve styles.css against /FGE/gt3/. This pins them to the site
+         root. It must match where the site is deployed. -->
+    <base href="/FGE/">
     <link rel="preconnect" href="https://api.jsonbin.io" crossorigin>
     <script>
       window.FGE = {
@@ -309,7 +314,7 @@ body {
         </div>
 
         <div class="nav-container">
-            <a href="#" class="nav-logo" onclick="navigate('home');return false">
+            <a href="./" class="nav-logo" data-page="home">
                 <img src="fge-logo-sm.webp" alt="FGE" class="logo-img" width="300" height="110">
                 <span class="logo-text">FORTNITE GLOBAL ENDURANCE</span>
             </a>
@@ -325,19 +330,19 @@ body {
     <div class="nav-overlay" id="navOverlay">
         <div class="nav-overlay-line"></div>
         <ul>
-            <li><a href="#" class="nav-link active" data-page="home"      onclick="navigate('home');closeNav();return false">HOME</a></li>
-            <li style="display:none"><a href="#" class="nav-link nav-live" data-page="live" onclick="navigate('live');closeNav();return false"><span class="nl-dot"></span>LIVE TIMING</a></li>
-            <li><a href="#" class="nav-link" data-page="standings"        onclick="navigate('standings');closeNav();return false">STANDINGS</a></li>
-            <li><a href="#" class="nav-link" data-page="results"          onclick="navigate('results');closeNav();return false">RESULTS</a></li>
-            <li><a href="#" class="nav-link" data-page="calendar"         onclick="navigate('calendar');closeNav();return false">CALENDAR</a></li>
-            <li><a href="#" class="nav-link" data-page="teams"            onclick="navigate('teams');closeNav();return false">TEAMS</a></li>
-            <li><a href="#" class="nav-link" data-page="drivers"          onclick="navigate('drivers');closeNav();return false">DRIVERS</a></li>
-            <li><a href="#" class="nav-link" data-page="fantasy"          onclick="navigate('fantasy');closeNav();return false">FIRE VS ICE</a></li>
-            <li><a href="#" class="nav-link" data-page="dotd"             onclick="navigate('dotd');closeNav();return false">DOTD</a></li>
-            <li><a href="#" class="nav-link" data-page="cards" onclick="navigate('cards');closeNav();return false">CARDS</a></li>
-            <li id="navStewards" style="display:none"><a href="#" class="nav-link" data-page="stewards" onclick="navigate('stewards');closeNav();return false">STEWARDS</a></li>
-            <li><a href="#" class="nav-link" data-page="signup" onclick="navigate('signup');closeNav();return false">RACE WITH US</a></li>
-            <li id="navRecords" style="display:none"><a href="#" class="nav-link" data-page="records" onclick="navigate('records');closeNav();return false">RECORDS</a></li>
+            <li><a href="./" class="nav-link active" data-page="home">HOME</a></li>
+            <li style="display:none"><a href="./gt3/live" class="nav-link nav-live" data-page="live"><span class="nl-dot"></span>LIVE TIMING</a></li>
+            <li><a href="./gt3/standings" class="nav-link" data-page="standings">STANDINGS</a></li>
+            <li><a href="./gt3/results" class="nav-link" data-page="results">RESULTS</a></li>
+            <li><a href="./gt3/calendar" class="nav-link" data-page="calendar">CALENDAR</a></li>
+            <li><a href="./gt3/teams" class="nav-link" data-page="teams">TEAMS</a></li>
+            <li><a href="./gt3/drivers" class="nav-link" data-page="drivers">DRIVERS</a></li>
+            <li><a href="./gt3/fantasy" class="nav-link" data-page="fantasy">FIRE VS ICE</a></li>
+            <li><a href="./gt3/dotd" class="nav-link" data-page="dotd">DOTD</a></li>
+            <li><a href="./gt3/cards" class="nav-link" data-page="cards">CARDS</a></li>
+            <li id="navStewards" style="display:none"><a href="./gt3/stewards" class="nav-link" data-page="stewards">STEWARDS</a></li>
+            <li><a href="./gt3/signup" class="nav-link" data-page="signup">RACE WITH US</a></li>
+            <li id="navRecords" style="display:none"><a href="./gt3/records" class="nav-link" data-page="records">RECORDS</a></li>
             <li><a href="manage.html" class="nav-link">ADMIN</a></li>
         </ul>
         <div class="nav-overlay-foot">
@@ -440,7 +445,7 @@ body {
             <div id="liveBanner"></div>
 
             <div class="section-head"><h2>NEXT RACE</h2>
-                <a href="#" data-page="calendar">FULL CALENDAR</a>
+                <a href="./gt3/calendar" data-page="calendar">FULL CALENDAR</a>
             </div>
             <!-- The ids stay put so the per-second countdown tick keeps
                  writing to the same element it always did; only what the
@@ -457,7 +462,7 @@ body {
             <section class="home-news" id="homeNews"></section>
 
             <div class="section-head"><h2>CHAMPIONSHIP</h2>
-                <a href="#" data-page="standings">FULL STANDINGS</a>
+                <a href="./gt3/standings" data-page="standings">FULL STANDINGS</a>
             </div>
             <div id="homeStandings"></div>
         </section>

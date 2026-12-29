@@ -462,6 +462,9 @@ function switchClass(cls) {
     // compare two GT4 drivers over GT3's back catalogue.
     h2hFull = null; compareA = null; compareB = null;
     renderCurrentPage();
+    syncUrl(false);
+    syncNavHrefs();
+    syncMeta();
 }
 
 // ── END OF SEASON ───────────────────────────────────────
@@ -623,13 +626,267 @@ async function fetchData() {
 }
 
 // ── NAVIGATION ──────────────────────────────────────────
+// ── ROUTING ─────────────────────────────────────────────
+//
+// Until this, the whole site lived at one address. navigate() swapped the
+// visible section and never touched the URL, so nothing could be linked,
+// the back button left the site, a refresh lost your place, and a search
+// engine had exactly one page to index.
+//
+// Routes are <class>/<page>[/<thing>], under whatever path the site is
+// deployed at:
+//
+//   /FGE/                          home, in the division you last used
+//   /FGE/gt3/standings
+//   /FGE/gt3/drivers/harry-platt
+//   /FGE/gt3/teams/apex-racing
+//   /FGE/gt3/results/5             round 5
+//
+// Two things make that work on GitHub Pages, which has no such files:
+// 404.html hands the path back to the app, and <base href> in the document
+// keeps every relative asset resolving against the site root instead of
+// against the route. Without the <base>, a visit to /FGE/gt3/standings
+// would look for /FGE/gt3/styles.css.
+//
+// A driver is addressed by a slug of their name rather than their id,
+// because the URL is meant to be read and shared. A race is addressed by
+// its round number, not its index in the array, for the same reason and
+// because an index moves when a round is inserted.
+
+const ROUTE_PAGES = ['home', 'standings', 'results', 'calendar', 'teams', 'drivers',
+                     'fantasy', 'live', 'race', 'cards', 'signup', 'records',
+                     'stewards', 'dotd'];
+
+const slugify = s => String(s == null ? '' : s)
+    .toLowerCase()
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Where the site is deployed, from <base href>. Always ends in a slash. */
+function basePath() {
+    try {
+        const p = new URL(document.baseURI).pathname;
+        return p.endsWith('/') ? p : p + '/';
+    } catch (e) { return '/'; }
+}
+
+/** The path a given page and focus should live at. */
+function routePath(page, opts) {
+    const o = opts || {};
+    const base = basePath();
+    const cl = classKey(o.cls || currentClass);
+    if (page === 'home') return base;
+    // The race page is a result, so it reads as one.
+    if (page === 'race' && o.round != null) return `${base}${cl}/results/${o.round}`;
+    let tail = `${cl}/${page}`;
+    if (page === 'drivers' && o.driver) tail += '/' + slugify(o.driver);
+    if (page === 'teams'   && o.team)   tail += '/' + slugify(o.team);
+    return base + tail;
+}
+
+/** A pathname back into {cls, page, thing}. Unknown pages fall to home. */
+function parsePath(pathname) {
+    let rest = String(pathname || '');
+    try { rest = decodeURIComponent(rest); } catch (e) {}
+    const base = basePath();
+    if (rest.indexOf(base) === 0) rest = rest.slice(base.length);
+    const parts = rest.split('/').filter(Boolean);
+    if (!parts.length) return { page: 'home', cls: null, thing: null };
+
+    let cls = null, i = 0;
+    if (CLASSES.indexOf(parts[0].toLowerCase()) !== -1) { cls = parts[0].toLowerCase(); i = 1; }
+
+    let page = (parts[i] || 'home').toLowerCase();
+    let thing = parts[i + 1] || null;
+    // /gt3/results/5 is the race page; /gt3/results on its own is the list.
+    if (page === 'results' && thing) page = 'race';
+    if (ROUTE_PAGES.indexOf(page) === -1) return { page: 'home', cls, thing: null };
+    return { page, cls, thing };
+}
+
+/** Everything the current state would put in the address bar. */
+function currentRoutePath() {
+    const d = dataFor(currentClass) || {};
+    const o = { cls: currentClass };
+    if (currentPage === 'drivers' && driverFocusId) {
+        const hit = (d.drivers || []).find(x => driverKey(x) === driverFocusId);
+        if (hit) o.driver = hit.name;
+    }
+    if (currentPage === 'teams' && teamFocusId) {
+        const hit = (d.teams || []).find(x => (x.id || x.name) === teamFocusId);
+        if (hit) o.team = hit.name;
+    }
+    if (currentPage === 'race' && raceFocusIdx != null) {
+        const r = (d.races || [])[raceFocusIdx];
+        if (r && r.round != null) o.round = r.round;
+    }
+    return routePath(currentPage, o);
+}
+
+// Off until init has read the first URL, so nothing pushes a history entry
+// while the page is still deciding where it is.
+let routingReady = false;
+// Set while a popstate is being applied: the browser has already moved the
+// history, and pushing again from navigate() would fight it.
+let suppressPush = false;
+
+function syncUrl(replace) {
+    if (!routingReady || suppressPush) return;
+    try {
+        const url = currentRoutePath();
+        if (url === location.pathname) return;
+        history[replace ? 'replaceState' : 'pushState']({ fge: 1 }, '', url);
+    } catch (e) { /* a sandboxed or file:// page cannot push; the app still works */ }
+}
+
+/** Put the app where a parsed route says, without touching history. */
+function applyRoute(r) {
+    const was = suppressPush;
+    suppressPush = true;
+    try {
+        if (r.cls && classKey(r.cls) !== classKey(currentClass)) {
+            switchClass(r.cls.toUpperCase());
+        }
+        const extra = {};
+        const d = dataFor(currentClass) || {};
+        if (r.page === 'drivers') {
+            const hit = (d.drivers || []).find(x => slugify(x.name) === r.thing);
+            extra.driverFocusId = hit ? driverKey(hit) : null;
+        }
+        if (r.page === 'teams') {
+            const hit = (d.teams || []).find(x => slugify(x.name) === r.thing);
+            extra.teamFocusId = hit ? (hit.id || hit.name) : null;
+        }
+        if (r.page === 'race') {
+            const idx = (d.races || []).findIndex(x => String(x.round) === String(r.thing));
+            extra.raceFocusIdx = idx === -1 ? null : idx;
+        }
+        navigate(r.page, extra);
+    } finally { suppressPush = was; }
+}
+
+// Titles and descriptions, per page.
+//
+// Every page shared the one title from index.html, so thirteen different
+// pages all appeared in a search result, a browser tab and a bookmark as
+// "FGE - Fortnite Global Endurance". A title is the clickable line in a
+// search result and the only thing visible in a tab strip, so it should
+// say which page this is.
+const PAGE_META = {
+    home:      ['',           'Live standings, results, calendar and driver profiles for Fortnite Global Endurance.'],
+    standings: ['standings',  'Championship standings for the {c} division of Fortnite Global Endurance.'],
+    results:   ['results',    'Every round and full classification for the {c} division of Fortnite Global Endurance.'],
+    calendar:  ['calendar',   'The {c} race calendar: every round, circuit and date.'],
+    teams:     ['teams',      'Every team on the {c} grid, ranked by championship points.'],
+    drivers:   ['drivers',    'Every driver on the {c} grid, with profiles, form and head to head.'],
+    fantasy:   ['fantasy',    'Pick a team and score it against the real {c} results.'],
+    live:      ['live timing', 'Live timing for the {c} session in progress.'],
+    race:      ['results',    'Full classification for this {c} round.'],
+    cards:     ['cards',      'The FGE card collection: packs, trades and the set list.'],
+    signup:    ['sign up',    'Join the {c} grid at Fortnite Global Endurance.'],
+    records:   ['records',    'Champions, all-time records and career totals for the {c} division.'],
+    stewards:  ['stewards',   'Steward decisions and penalties for the {c} division.'],
+    dotd:      ['driver of the day', 'Vote for the {c} driver of the day.'],
+};
+
+function syncMeta() {
+    const d = dataFor(currentClass) || {};
+    const cl = String(currentClass || '').toUpperCase();
+    const spec = PAGE_META[currentPage] || PAGE_META.home;
+    // The page words are stored lower case so they read as prose in a
+    // sentence; a title is not a sentence.
+    let what = spec[0] ? spec[0].charAt(0).toUpperCase() + spec[0].slice(1) : '';
+    let desc = String(spec[1]).split('{c}').join(cl);
+
+    // A profile is named after whoever it is about -- that name is what
+    // somebody searches for, and what they want to see in a shared tab.
+    if (currentPage === 'drivers' && driverFocusId) {
+        const hit = (d.drivers || []).find(x => driverKey(x) === driverFocusId);
+        if (hit) { what = hit.name; desc = `${hit.name}: results, form and career record in ${cl} at Fortnite Global Endurance.`; }
+    }
+    if (currentPage === 'teams' && teamFocusId) {
+        const hit = (d.teams || []).find(x => (x.id || x.name) === teamFocusId);
+        if (hit) { what = hit.name; desc = `${hit.name}: drivers, results and championship position in ${cl}.`; }
+    }
+    if (currentPage === 'race' && raceFocusIdx != null) {
+        const r = (d.races || [])[raceFocusIdx];
+        if (r) { what = `${r.name || r.track || 'Round ' + r.round}`;
+                 desc = `Full ${cl} classification for ${what}.`; }
+    }
+
+    const title = !what ? 'FGE — Fortnite Global Endurance'
+                : currentPage === 'home' ? 'FGE — Fortnite Global Endurance'
+                : `${what} — ${cl} — FGE`;
+    try {
+        document.title = title;
+        const set = (sel, val) => { const el = document.head.querySelector(sel); if (el) el.setAttribute('content', val); };
+        set('meta[name="description"]', desc);
+        set('meta[property="og:title"]', title);
+        set('meta[name="twitter:title"]', title);
+        set('meta[property="og:description"]', desc);
+        set('meta[name="twitter:description"]', desc);
+        set('meta[property="og:url"]', location.href);
+    } catch (e) {}
+}
+
+/** Point the nav's real hrefs at the division currently being viewed. */
+function syncNavHrefs() {
+    const base = basePath();
+    document.querySelectorAll('a.nav-link[data-page]').forEach(a => {
+        const page = a.getAttribute('data-page');
+        a.setAttribute('href', page === 'home' ? base : routePath(page, {}));
+    });
+}
+
+/** Read the address bar and go there. Called once, from init(). */
+function startRouting() {
+    // 404.html cannot serve a path, so it redirects here with the path it
+    // was asked for. Put it back before anyone sees the query string.
+    let path = location.pathname;
+    try {
+        const asked = new URLSearchParams(location.search).get('p');
+        if (asked) {
+            path = basePath() + String(asked).replace(/^\/+/, '');
+            history.replaceState({ fge: 1 }, '', path);
+        }
+    } catch (e) {}
+
+    const r = parsePath(path);
+    routingReady = true;
+    applyRoute(r);
+    syncUrl(true);
+    syncNavHrefs();   // tidy the address bar for /gt3/drivers/nobody and the like
+
+    window.addEventListener('popstate', () => {
+        const back = parsePath(location.pathname);
+        suppressPush = true;
+        try { applyRoute(back); } finally { suppressPush = false; }
+    });
+
+    // Internal links carry a real href so they can be crawled, opened in a
+    // new tab and copied. The click is still handled in the page.
+    document.addEventListener('click', e => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey ||
+            e.shiftKey || e.altKey) return;
+        const a = e.target.closest && e.target.closest('a[data-page]');
+        if (!a || a.target === '_blank') return;
+        e.preventDefault();
+        navigate(a.getAttribute('data-page'));
+        closeNav();
+    });
+}
+
 function navigate(page, extra) {
     currentPage = page;
-    if (extra) {
-        if (extra.driverFocusId != null) driverFocusId = extra.driverFocusId;
-        if (extra.teamFocusId != null)   teamFocusId   = extra.teamFocusId;
-        if (extra.raceFocusIdx != null)  raceFocusIdx  = extra.raceFocusIdx;
-    }
+    const x = extra || {};
+    // Set it or clear it, every time: arriving at /gt3/drivers shows the
+    // list, arriving at /gt3/drivers/harry-platt shows Harry. Leaving the
+    // old focus in place would make the nav's DRIVERS link reopen whichever
+    // profile you last looked at.
+    if (page === 'drivers') driverFocusId = x.driverFocusId != null ? x.driverFocusId : null;
+    if (page === 'teams')   teamFocusId   = x.teamFocusId   != null ? x.teamFocusId   : null;
+    if (page === 'race')    raceFocusIdx  = x.raceFocusIdx  != null ? x.raceFocusIdx  : null;
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     const el = document.getElementById(`page-${page}`) || document.getElementById(page);
     if (el) el.classList.add('active');
@@ -643,6 +900,12 @@ function navigate(page, extra) {
     closeNav();
     window.scrollTo(0,0);
     renderCurrentPage();
+    // The address bar, the nav's hrefs and the page's title all describe
+    // where you now are, so they are updated together, after the render
+    // that decided it.
+    syncUrl(false);
+    syncNavHrefs();
+    syncMeta();
 }
 
 function renderCurrentPage() {
@@ -1547,7 +1810,7 @@ function renderTeams() {
     const d = cls();
     const el = document.getElementById('teamsContent');
     if (!el) return;
-    if (teamFocusId) { renderTeamProfile(teamFocusId); teamFocusId = null; return; }
+    if (teamFocusId) { renderTeamProfile(teamFocusId); return; }
     const { tpts } = calcStandings(d.races||[], d.drivers||[], d.teams||[]);
     if (!d.teams?.length) { el.innerHTML = '<p style="color:var(--muted);padding:2rem">No teams registered yet.</p>'; return; }
     // Ranked, like the drivers grid next door. This is a championship, and
@@ -1593,7 +1856,7 @@ function renderTeamProfile(id) {
     const col = t.color || autoColor(t.name);
     const teamDrivers = d.drivers?.filter(dr => dr.team === t.name) || [];
     el.innerHTML = `
-      <button class="btn btn-secondary" style="margin-bottom:1rem" onclick="teamFocusId=null;renderTeams()">← Back to Teams</button>
+      <button class="btn btn-secondary" style="margin-bottom:1rem" onclick="navigate('teams')">← Back to Teams</button>
       <div style="background:linear-gradient(135deg,rgba(${parseInt(col.slice(1,3),16)},${parseInt(col.slice(3,5),16)},${parseInt(col.slice(5,7),16)},0.15) 0%,var(--surface) 100%);border:1px solid var(--line);border-top:4px solid ${col};border-radius:4px;padding:2rem;margin-bottom:1.5rem">
         <div style="font-family:var(--font-display);font-size:1.8rem;color:var(--white);letter-spacing:0.08em">${t.name}</div>
         <div style="font-family:var(--font-display);color:var(--accent2);font-size:1.1rem;margin-top:0.3rem">${tpts[t.name]||0} POINTS</div>
@@ -1770,7 +2033,7 @@ function renderDrivers() {
     const d = cls();
     const el = document.getElementById('driversContent');
     if (!el) return;
-    if (driverFocusId) { renderDriverProfile(driverFocusId); driverFocusId = null; return; }
+    if (driverFocusId) { renderDriverProfile(driverFocusId); return; }
     const { pts } = calcStandings(d.races||[], d.drivers||[], d.teams||[]);
     if (!d.drivers?.length) { el.innerHTML = '<p style="color:var(--muted);padding:2rem">No drivers registered yet.</p>'; return; }
     const compare = renderCompareBox(d);
@@ -1837,7 +2100,7 @@ function renderDriverProfile(id) {
     }, null);
 
     el.innerHTML = `
-      <button class="btn btn-secondary dp-back" onclick="driverFocusId=null;renderDrivers()">&larr; ALL DRIVERS</button>
+      <button class="btn btn-secondary dp-back" onclick="navigate('drivers')">&larr; ALL DRIVERS</button>
 
       <div class="dp" style="--tc:${col};--tc-rgb:${r},${g},${b}">
         <div class="dp-hero">
@@ -3395,7 +3658,13 @@ async function init() {
     try { await fetchData(); } catch(e) { console.error('fetchData failed', e); }
     try { syncFviNav(); } catch(e) {}
     try { syncStewardsNav(); } catch(e) {}
-    try { navigate('home'); } catch(e) { console.error('navigate failed', e); }
+    // Where the address bar says, not always home. Falls back to home if
+    // routing throws, so a bad path can never leave a blank page.
+    try { startRouting(); }
+    catch (e) {
+        console.error('routing failed', e);
+        try { navigate('home'); } catch (e2) { console.error('navigate failed', e2); }
+    }
     try { startCountdownTick(); } catch(e) {}
     try { applyXmas(xmasOn()); } catch(e) { console.error('xmas', e); }
     try { pollLive(); } catch(e) {}
