@@ -39,6 +39,19 @@ const WANTED = [
   '.intro-fge',
   '.intro-sub',
   '@keyframes introFadeIn',
+
+  // Not for the intro: these are here so that a page WITHOUT styles.css
+  // is merely plain rather than catastrophic.
+  //
+  // Without them, a stylesheet that fails to arrive leaves nothing to hide
+  // the nav overlay or the thirteen inactive page sections, so the whole
+  // site renders stacked under an open menu. That has happened twice, and
+  // both times it looked like the site had been destroyed rather than
+  // undressed. Three rules are the difference.
+  '.nav-overlay',
+  '.nav-overlay.open',
+  '.page',
+  '.page.active',
 ];
 
 /**
@@ -75,9 +88,15 @@ function build() {
   const picked = [];
 
   for (const want of WANTED) {
-    const hit = blocks.find(b => b.selector === want);
-    if (!hit) throw new Error(`boot-css: "${want}" is not a top-level rule in styles.css any more`);
-    picked.push(hit.text);
+    // Every block with that selector, not the first. styles.css declares
+    // `html` twice -- once for scroll-behaviour near the top and once for
+    // the page background lower down -- and taking only the first meant
+    // the site's dark ground was never in the boot sheet. A page that
+    // lost styles.css flashed white, which on a black site reads as a
+    // crash rather than a slow load.
+    const hits = blocks.filter(b => b.selector === want);
+    if (!hits.length) throw new Error(`boot-css: "${want}" is not a top-level rule in styles.css any more`);
+    for (const hit of hits) picked.push(hit.text);
   }
 
   // Not copied from a block of its own: styles.css turns the car animation
