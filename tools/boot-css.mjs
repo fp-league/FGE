@@ -1,8 +1,7 @@
 /**
  * Build the inline "boot" stylesheet in index.html.
  *
- * styles.css is 93 KB and, as a plain <link>, holds up first paint behind a
- * whole round trip. The page's first frame is the intro overlay, which is a
+ * styles.css holds up first paint behind a whole round trip. The page's first frame is the intro overlay, which is a
  * fixed, full-screen cover — so if the handful of rules that paint it are
  * inlined, the page can paint immediately and fetch the real stylesheet
  * without blocking.
