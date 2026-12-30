@@ -251,17 +251,34 @@ body > .footer { flex-shrink: 0; width: 100%; }
     background: var(--page-bg);
     z-index: 400;
     display: flex; flex-direction: column;
-    align-items: flex-start; justify-content: center;
-    padding: 2rem 2.5rem;
+    align-items: flex-start;
+    /* NOT justify-content: center. There are fourteen items in this menu,
+       and on a window shorter than they are, centring pushes the first
+       ones off the top edge -- where they cannot be scrolled to, because
+       a flex container will not scroll above its own start. HOME simply
+       vanished. The auto margins on the list below centre it when there
+       is room and collapse to nothing when there is not. */
+    justify-content: flex-start;
+    /* Bottom padding clears the absolutely positioned footer, which used
+       to land on top of RACE WITH US once the list grew past the window. */
+    padding: 2rem 2.5rem 4.5rem;
     opacity: 0; pointer-events: none;
     transition: opacity 0.3s ease;
 }
 .nav-overlay.open { opacity: 1; pointer-events: all; }
-.nav-overlay ul { list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }
+.nav-overlay ul {
+    list-style: none; display: flex; flex-direction: column; gap: 0.2rem;
+    width: 100%;
+    margin-block: auto;   /* centred when it fits, top-aligned when it does not */
+}
 .nav-overlay .nav-link {
     display: block;
     font-family: var(--font-display);
-    font-size: clamp(2rem, 7vw, 4.5rem);
+    /* Sized against the SHORTER of the two axes. It used to scale on width
+       alone, so a wide but short window -- a laptop, or any window that is
+       not full height -- got 72px type for fourteen items and needed
+       1,115px to draw a menu with 1,000px to draw it in. */
+    font-size: clamp(1.5rem, min(7vw, 5vh), 4.5rem);
     letter-spacing: 0.06em;
     color: var(--grey);
     text-decoration: none;

@@ -234,8 +234,17 @@ body {
     background: var(--page-bg);
     z-index: 400;
     display: flex; flex-direction: column;
-    align-items: flex-start; justify-content: center;
-    padding: 2rem 2.5rem;
+    align-items: flex-start;
+    /* NOT justify-content: center. There are fourteen items in this menu,
+       and on a window shorter than they are, centring pushes the first
+       ones off the top edge -- where they cannot be scrolled to, because
+       a flex container will not scroll above its own start. HOME simply
+       vanished. The auto margins on the list below centre it when there
+       is room and collapse to nothing when there is not. */
+    justify-content: flex-start;
+    /* Bottom padding clears the absolutely positioned footer, which used
+       to land on top of RACE WITH US once the list grew past the window. */
+    padding: 2rem 2.5rem 4.5rem;
     opacity: 0; pointer-events: none;
     transition: opacity 0.3s ease;
 }
