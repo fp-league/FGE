@@ -245,9 +245,26 @@ body {
           q.forEach(function (f) { try { f(); } catch (e) {} });
       };
     </script>
+    <!-- Loaded as print and flipped to all on load, so it does not block
+         the first paint.
+
+         The onerror used to call __cssDone() and stop there, which left
+         media as print: one failed request and the stylesheet never
+         applied at all, for the rest of that page view. The inline
+         critical CSS above does not hide the nav overlay or the inactive
+         page sections, so the result was every section of the site
+         stacked under an open menu. It read as a total failure, and the
+         cause was a single dropped request.
+
+         Now a failure retries once against a blocking link. If that
+         fails too the page is still unstyled, but it has tried. -->
     <link rel="stylesheet" href="styles.css" media="print"
           onload="this.media='all';this.onload=null;window.__cssDone()"
-          onerror="window.__cssDone()">
+          onerror="this.onerror=null;this.media='all';
+                   var r=document.createElement('link');
+                   r.rel='stylesheet';r.href='styles.css?retry=1';
+                   r.onload=r.onerror=window.__cssDone;
+                   document.head.appendChild(r);">
     <noscript><link rel="stylesheet" href="styles.css"></noscript>
     <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">

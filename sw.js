@@ -1,12 +1,10 @@
-// Bumped for V4. app.js now reads its config from a block in the head of
-// index.html, so the two files have to come from the same deploy. The
-// fetch handler is network-first for HTML and JS, so an online visitor
-// always gets both fresh -- but a request that times out falls back to
-// whatever is in the cache, and a cached pre-V4 index.html next to a new
-// app.js would leave app.js with no config and the page blank. Changing
-// the name makes activate drop the old cache outright, so there is no
-// stale index.html left to pair with anything.
-const CACHE = 'fge-v12';
+// v13: the offline fallback used to hand index.html back for ANY failed
+// request, including stylesheets and scripts. See the fetch handler.
+//
+// v12 was for the V4 config move: app.js reads its config from a block in
+// the head of index.html, so the two have to come from the same deploy,
+// and renaming the cache makes activate drop the old one outright.
+const CACHE = 'fge-v13';
 
 // Pre-cache only what every visit uses at every screen size.
 //
@@ -68,7 +66,21 @@ self.addEventListener('fetch', e => {
         }
         return res;
       }).catch(() =>
-        caches.match(e.request).then(hit => hit || caches.match('./index.html'))
+        caches.match(e.request).then(hit => {
+          if (hit) return hit;
+          // index.html is a sensible offline answer for a NAVIGATION and
+          // a broken one for anything else. Handing it back for a failed
+          // styles.css gives the browser HTML to parse as CSS: the parse
+          // fails, the link fires onerror, and the page is left with only
+          // its inline critical CSS -- which does not hide the nav overlay
+          // or the inactive pages, so every section renders stacked on top
+          // of an open menu. It looks like the site exploded, and one
+          // dropped request was all it took.
+          if (e.request.mode === 'navigate') return caches.match('./index.html');
+          // Nothing useful to give. A real error lets the page's own
+          // onerror recover, rather than being handed the wrong file.
+          return Response.error();
+        })
       )
     );
   }
